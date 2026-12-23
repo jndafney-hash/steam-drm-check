@@ -26,6 +26,15 @@ privacy setting must be **Public**.
 Results are shown in the window and saved to `steam_drm_check.csv` on your
 Desktop, with the evidence for each verdict.
 
+## Updates
+
+Each time it runs, the script checks this repository for a newer version.
+If there is one, it asks `Update now? [Y/n]`, replaces itself (keeping the
+previous copy as `SteamDrmCheck.ps1.old`) and starts again with the same
+options. It won't install a download that isn't valid PowerShell, and if
+GitHub can't be reached it just carries on. `-NoUpdate` or `-Offline` skips
+the check.
+
 ## How it decides
 
 **Installed games**: it checks the game's folder:
@@ -57,10 +66,12 @@ The only sure test is running an installed game with Steam fully closed.
 | `-InstalledOnly` | Skip games that aren't installed |
 | `-Offline` | No internet lookups: installed games, file checks only |
 | `-OutFile <path.csv>` | Where to save the list |
+| `-NoUpdate` | Don't check GitHub for a newer version |
 
 ## Privacy and network
 
 - Your API key is only sent to `api.steampowered.com`. It's never printed or saved.
+- The update check downloads the script from `raw.githubusercontent.com`.
 - Online lookups go to `api.steampowered.com`, `store.steampowered.com` and
   `www.pcgamingwiki.com`, slowly, to stay within their limits.
 - Answers are cached for 30 days in `steam_drm_cache.json` next to the script,

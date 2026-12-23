@@ -23,6 +23,11 @@ Options:
     -InstalledOnly          skip games that aren't installed
     -Offline                no internet lookups (installed games, file checks only)
     -OutFile <path.csv>     where to save the list (default: Desktop)
+    -NoUpdate               don't check GitHub for a newer version of this script
+
+Updates: each run checks GitHub for a newer version of this script and offers
+to install it (it replaces this file and starts again). Skipped with -Offline
+or -NoUpdate.
 
 Verdicts:
   Installed games (from the files, plus PCGamingWiki when it knows):
@@ -43,11 +48,58 @@ param(
     [string]$ApiKey,
     [string]$OutFile,
     [switch]$InstalledOnly,
-    [switch]$Offline
+    [switch]$Offline,
+    [switch]$NoUpdate
 )
 
 $ErrorActionPreference = 'Continue'
-$userAgent = 'SteamDrmCheck/1.0 (personal library check)'
+# Bump on every change pushed to GitHub, or nobody gets the update.
+$ScriptVersion = 2
+$UpdateUrl = 'https://raw.githubusercontent.com/jndafney-hash/steam-drm-check/main/SteamDrmCheck.ps1'
+$userAgent = "SteamDrmCheck/$ScriptVersion (personal library check)"
+
+# ---------- self-update ----------
+# Downloads the latest script from GitHub. If its $ScriptVersion is higher and
+# it parses as valid PowerShell, asks, replaces this file and runs it again
+# with the same options. Any failure just carries on with this version.
+function Update-Self {
+    if (-not $PSCommandPath) { return }
+    $tmp = "$PSCommandPath.download"
+    try {
+        Invoke-WebRequest -Uri "$UpdateUrl`?t=$([DateTime]::UtcNow.Ticks)" -OutFile $tmp -UseBasicParsing -TimeoutSec 10 -UserAgent $userAgent -ErrorAction Stop
+        $text = [System.IO.File]::ReadAllText($tmp)
+        $m = [regex]::Match($text, '(?m)^\$ScriptVersion\s*=\s*(\d+)')
+        if (-not $m.Success) { throw 'no version number in the downloaded script' }
+        $latest = [int]$m.Groups[1].Value
+        if ($latest -le $ScriptVersion) {
+            Write-Host "Version $ScriptVersion (up to date)"
+            return
+        }
+        $errors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        if ($errors -and $errors.Count -gt 0) { throw "version $latest on GitHub has errors, not installing it" }
+
+        $answer = Read-Host "Version $latest is available (you have $ScriptVersion). Update now? [Y/n]"
+        if ($answer -and $answer -notmatch '^(?i)y') { Write-Host 'Skipping the update.'; return }
+
+        Copy-Item -LiteralPath $PSCommandPath -Destination "$PSCommandPath.old" -Force
+        Move-Item -LiteralPath $tmp -Destination $PSCommandPath -Force
+        Write-Host "Updated to version $latest. Starting it..." -ForegroundColor Green
+        return $true
+    } catch {
+        Write-Host "Couldn't check for updates ($($_.Exception.Message)). Carrying on with version $ScriptVersion." -ForegroundColor Yellow
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+if (-not $NoUpdate -and -not $Offline) {
+    if (Update-Self) {
+        $PSBoundParameters['NoUpdate'] = $true
+        & $PSCommandPath @PSBoundParameters
+        exit $LASTEXITCODE
+    }
+}
 
 # ---------- find Steam ----------
 function Find-SteamPath {
