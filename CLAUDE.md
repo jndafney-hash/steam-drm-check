@@ -10,10 +10,17 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
 
 - `src/SteamDrmCheck/`: `Sources.cs` (Steam/Epic/Amazon readers), `FileChecker.cs`
   (file heuristics), `Wiki.cs` (PCGamingWiki parsing + verdict rules), `Online.cs`
-  (HTTP), `Updater.cs`, `Program.cs` (flow + console). Tests in `tests/`, with fake
+  (HTTP), `Updater.cs`, `SavedLogin.cs` + `SteamLogin.cs` + `QrConsole.cs` (Steam connection), `Program.cs` (flow + console). Tests in `tests/`, with fake
   folders and crafted PE files; no network in tests.
 - **Read-only**: never write to launcher or game folders.
-- **Never print, log, cache or commit the Steam API key.**
+- **Steam login secrets** (API key, QR refresh/access tokens): never print, log,
+  cache or commit them. The only place they're stored is `SavedLogin`
+  (`login.bin`, Windows DPAPI CurrentUser), and only after the user says yes.
+  Error messages redact them. A saved login is deleted only when Steam refuses
+  it (`SteamRefusedException`), never on network errors.
+- QR sign-in (`SteamLogin.cs`) uses Steam's IAuthenticationService (form posts,
+  `x-eresult` header; checked against the live API Dec 2026). Unofficial for
+  third-party apps: the API key option must keep working as the fallback.
 - Windows-only APIs (registry) behind `OperatingSystem.IsWindows()`, so the code
   and tests also run on Linux.
 - Be gentle with online services: Steam store ~1.6 s between requests, the wiki

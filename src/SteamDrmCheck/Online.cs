@@ -19,21 +19,25 @@ public sealed class Online
 
     public bool WikiGaveUp => _wikiFailures >= 3;
 
-    /// <summary>appid → name. Throws on failure; the message never contains the key.</summary>
-    public async Task<Dictionary<string, string>> OwnedSteamGamesAsync(string apiKey, string steamId)
+    /// <summary>
+    /// appid → name, using an API key (param "key") or a sign-in token (param "access_token").
+    /// Throws on failure; the message never contains the key or token.
+    /// </summary>
+    public async Task<Dictionary<string, string>> OwnedSteamGamesAsync(string param, string secret, string steamId)
     {
+        var apiKey = secret;
         var url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/" +
-                  $"?key={Uri.EscapeDataString(apiKey)}&steamid={steamId}&include_appinfo=1&include_played_free_games=1&format=json";
+                  $"?{param}={Uri.EscapeDataString(secret)}&steamid={steamId}&include_appinfo=1&include_played_free_games=1&format=json";
         string json;
         try
         {
             using var resp = await _http.GetAsync(url);
             if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new InvalidOperationException("Steam refused the API key");
+                throw new SteamRefusedException(param == "key" ? "Steam refused the API key" : "Steam refused the sign-in");
             resp.EnsureSuccessStatusCode();
             json = await resp.Content.ReadAsStringAsync();
         }
-        catch (Exception e) when (e is not InvalidOperationException)
+        catch (Exception e) when (e is not SteamRefusedException)
         {
             throw new InvalidOperationException(e.Message.Replace(apiKey, "<key>"));
         }
@@ -146,3 +150,6 @@ public sealed class Online
         return s;
     }
 }
+
+/// <summary>Steam said no to the key or sign-in itself (as opposed to a network problem).</summary>
+public sealed class SteamRefusedException(string message) : Exception(message);

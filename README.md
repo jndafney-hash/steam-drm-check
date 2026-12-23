@@ -13,14 +13,36 @@ It only reads files and never changes anything. It updates itself.
    Nothing else to install.
 2. Double-click it. The first time, Windows may say "Windows protected your PC"
    because the program isn't signed: click **More info → Run anyway**.
-3. When it asks, paste your [Steam Web API key](https://steamcommunity.com/dev/apikey)
-   to include Steam games you haven't installed, or press Enter to skip.
+3. To include Steam games you haven't installed, connect to Steam when it asks
+   (see below), or press Enter to check installed games only.
 
 Results are shown in the window and saved to `drm_check.csv` on your Desktop
 (opens in Excel), with the evidence for each verdict.
 
-To include Steam games you haven't installed, your Steam profile's
-**Game details** privacy setting must be **Public**.
+## Connecting to Steam
+
+Only needed for Steam games you own but haven't installed. Pick one:
+
+| | How | Security |
+|---|---|---|
+| **1. QR code** (easiest) | Scan the code in the window with the Steam app (Steam Guard shield → Scan a QR code) | Signs this program in to your Steam account. It only reads your games list, but a stolen copy of the sign-in could be used to get into your account. Lasts several months. |
+| **2. API key** | Paste a [Steam Web API key](https://steamcommunity.com/dev/apikey) (any domain name works, e.g. `localhost`) | Can only read Steam data; can't sign in to your account or buy anything. |
+
+Either way it asks whether to **remember** it on this PC. If you say yes, it's
+saved in `%LOCALAPPDATA%\SteamDrmCheck\login.bin`, encrypted with Windows'
+own protection so only your Windows account on this PC can read it, and you
+won't be asked again. It's never shown or sent anywhere but Steam.
+
+- **Remove it:** run `SteamDrmCheck.exe --forget`. A QR sign-in also appears
+  among the authorized devices in your Steam account settings; removing it
+  there ends it too. An API key can be revoked on the API key page.
+- If a saved login stops working (expired or revoked), it's deleted and you're
+  asked again.
+- Your Steam profile's **Game details** privacy setting must be **Public** for
+  the API key option.
+
+QR sign-in uses the same sign-in as the Steam website. Valve doesn't officially
+offer it to other programs, so it could stop working; the API key is the backup.
 
 ## Updates
 
@@ -73,7 +95,9 @@ Run it from a command prompt to use these:
 
 | Option | What it does |
 |---|---|
-| `--api-key <key>` | Steam Web API key (or set `STEAM_API_KEY`) |
+| `--login qr` / `--login key` | Skip the menu and connect this way |
+| `--api-key <key>` | Steam Web API key (or set `STEAM_API_KEY`); not saved |
+| `--forget` | Remove the saved Steam login and exit |
 | `--steam-id <id>` | SteamID64 to check (default: the last account logged in) |
 | `--steam-path <folder>` | Steam folder, if it isn't found automatically |
 | `--epic-manifests <folder>` | Epic launcher's Manifests folder, if not the default |
@@ -87,7 +111,8 @@ Run it from a command prompt to use these:
 
 ## Privacy and network
 
-- Your API key is only sent to `api.steampowered.com`. It's never printed or saved.
+- Your API key or Steam sign-in is only sent to `api.steampowered.com`. It's
+  never printed, and only saved (encrypted) if you choose to remember it.
 - It connects to `api.steampowered.com`, `store.steampowered.com`,
   `www.pcgamingwiki.com` and `github.com` (updates), slowly, to stay within their limits.
 - Online answers are cached for 30 days in

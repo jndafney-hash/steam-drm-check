@@ -185,3 +185,77 @@ public class StoreNoticeTests
     public void WithStoreNotice(Verdict v, string notice, Verdict expected) =>
         Assert.Equal(expected, Wiki.WithStoreNotice(v, notice));
 }
+
+public class LoginTests
+{
+    [Fact]
+    public void SavedLogin_JsonRoundTrip_RejectsJunk()
+    {
+        var l = new SavedLogin(SavedLogin.QrSignIn, "tok\"en", "76561190000000002", "me");
+        Assert.Equal(l, SavedLogin.FromJson(l.ToJson()));
+        Assert.Null(SavedLogin.FromJson("""{"kind":"other","secret":"x"}"""));
+        Assert.Null(SavedLogin.FromJson("""{"kind":"apikey","secret":""}"""));
+        Assert.Null(SavedLogin.FromJson("junk"));
+    }
+
+    [Fact]
+    public void SavedLogin_NothingSavedOffWindows()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var t = new TempDir();
+        var path = System.IO.Path.Combine(t.Path, "login.bin");
+        new SavedLogin(SavedLogin.ApiKey, "k", "1", "").Save(path);
+        Assert.False(File.Exists(path));
+        Assert.Null(SavedLogin.Load(path));
+        Assert.False(SavedLogin.Forget(path));
+    }
+
+    [Fact]
+    public void ParseBegin_ReadsSession()
+    {
+        var s = SteamLogin.ParseBegin("""{"response":{"client_id":"123","challenge_url":"https://s.team/q/1/123","request_id":"AAE=","interval":5,"version":1}}""");
+        Assert.NotNull(s);
+        Assert.Equal("123", s!.ClientId);
+        Assert.Equal(TimeSpan.FromSeconds(5), s.Interval);
+        Assert.Null(SteamLogin.ParseBegin("""{"response":{}}"""));
+    }
+
+    [Fact]
+    public void ParsePoll_WaitingNewCodeAndApproved()
+    {
+        var s = SteamLogin.ParseBegin("""{"response":{"client_id":"1","challenge_url":"u1","request_id":"r"}}""")!;
+        Assert.Null(SteamLogin.ParsePoll("""{"response":{}}""", s));
+        Assert.Null(SteamLogin.ParsePoll("""{"response":{"new_challenge_url":"u2","new_client_id":"2"}}""", s));
+        Assert.Equal("u2", s.ChallengeUrl);
+        Assert.Equal("2", s.ClientId);
+        var ok = SteamLogin.ParsePoll("""{"response":{"refresh_token":"R","access_token":"A","account_name":"me"}}""", s);
+        Assert.Equal(new SteamLogin.Approved("R", "A", "me"), ok);
+    }
+
+    [Fact]
+    public void SteamIdFromToken_ReadsJwtSub()
+    {
+        static string B64(string s) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var jwt = B64("""{"alg":"EdDSA"}""") + "." + B64("""{"iss":"steam","sub":"76561190000000002","aud":["web"]}""") + ".sig";
+        Assert.Equal("76561190000000002", SteamLogin.SteamIdFromToken(jwt));
+        Assert.Null(SteamLogin.SteamIdFromToken("not-a-jwt"));
+    }
+
+    [Fact]
+    public void QrConsole_DrawsSquareCode()
+    {
+        var lines = QrConsole.Lines("https://s.team/q/1/1234567890123456789");
+        Assert.True(lines.Count > 10);
+        Assert.All(lines, l => Assert.Equal(lines[0].Length, l.Length));
+        Assert.Equal((lines[0].Length + 1) / 2, lines.Count);
+    }
+
+    [Fact]
+    public void Options_LoginAndForget()
+    {
+        Assert.Equal("qr", Options.Parse(new[] { "--login", "QR" }).Login);
+        Assert.Equal("key", Options.Parse(new[] { "--login=apikey" }).Login);
+        Assert.True(Options.Parse(new[] { "--forget" }).Forget);
+        Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--login", "password" }));
+    }
+}

@@ -2,18 +2,20 @@ namespace SteamDrmCheck;
 
 public sealed class Options
 {
-    public string? SteamPath, SteamId, ApiKey, OutFile, EpicManifests;
+    public string? SteamPath, SteamId, ApiKey, OutFile, EpicManifests, Login;
     public List<string> AmazonLibraries = new();
     public HashSet<Store> Stores = new() { Store.Steam, Store.Epic, Store.Amazon };
-    public bool InstalledOnly, Offline, NoUpdate, NoPause, Help;
+    public bool InstalledOnly, Offline, NoUpdate, NoPause, Help, Forget;
 
     public const string Usage = """
         SteamDrmCheck - which of your Steam, Epic and Amazon games need their launcher to run?
 
         Usage: SteamDrmCheck.exe [options]
 
-          --api-key <key>          Steam Web API key (or set STEAM_API_KEY; asked for if missing).
-                                   Needed to include Steam games you haven't installed.
+          --login qr|key           How to connect to Steam for games you haven't installed
+                                   (asked if not given; the choice can be remembered)
+          --api-key <key>          Steam Web API key (or set STEAM_API_KEY); not saved
+          --forget                 Remove the saved Steam login (key or QR sign-in) and exit
           --steam-id <id>          SteamID64 to check (default: the last account logged in)
           --steam-path <folder>    Steam folder, if it isn't found automatically
           --epic-manifests <dir>   Epic launcher's Manifests folder, if not the default
@@ -48,6 +50,15 @@ public sealed class Options
             switch (name)
             {
                 case "apikey": o.ApiKey = Value(); break;
+                case "login":
+                    o.Login = Value().ToLowerInvariant() switch
+                    {
+                        "qr" => "qr",
+                        "key" or "apikey" => "key",
+                        var x => throw new ArgumentException($"unknown login '{x}' (use qr or key)"),
+                    };
+                    break;
+                case "forget": o.Forget = true; break;
                 case "steamid": o.SteamId = Value(); break;
                 case "steampath": o.SteamPath = Value(); break;
                 case "epicmanifests": o.EpicManifests = Value(); break;
