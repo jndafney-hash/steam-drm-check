@@ -1,0 +1,77 @@
+namespace SteamDrmCheck;
+
+public sealed class Options
+{
+    public string? SteamPath, SteamId, ApiKey, OutFile, EpicManifests;
+    public List<string> AmazonLibraries = new();
+    public HashSet<Store> Stores = new() { Store.Steam, Store.Epic, Store.Amazon };
+    public bool InstalledOnly, Offline, NoUpdate, NoPause, Help;
+
+    public const string Usage = """
+        SteamDrmCheck - which of your Steam, Epic and Amazon games need their launcher to run?
+
+        Usage: SteamDrmCheck.exe [options]
+
+          --api-key <key>          Steam Web API key (or set STEAM_API_KEY; asked for if missing).
+                                   Needed to include Steam games you haven't installed.
+          --steam-id <id>          SteamID64 to check (default: the last account logged in)
+          --steam-path <folder>    Steam folder, if it isn't found automatically
+          --epic-manifests <dir>   Epic launcher's Manifests folder, if not the default
+          --amazon-library <dir>   An Amazon Games library folder (repeatable)
+          --stores steam,epic,amazon   Only check these stores
+          --installed-only         Skip Steam games that aren't installed
+          --offline                No internet: file checks on installed games only
+          --out <file.csv>         Where to save the list (default: Desktop\drm_check.csv)
+          --no-update              Don't check GitHub for a newer version
+          --no-pause               Don't wait for Enter at the end
+          --help                   Show this
+
+        Options can also be written -SteamPath, --steam-path or --steam-path=value.
+        """;
+
+    public static Options Parse(string[] args)
+    {
+        var o = new Options();
+        for (int i = 0; i < args.Length; i++)
+        {
+            var raw = args[i];
+            string? inline = null;
+            var eq = raw.IndexOf('=');
+            if (eq > 0) { inline = raw[(eq + 1)..]; raw = raw[..eq]; }
+            var name = raw.TrimStart('-', '/').Replace("-", "").ToLowerInvariant();
+            string Value()
+            {
+                if (inline != null) return inline;
+                if (i + 1 >= args.Length) throw new ArgumentException($"{args[i]} needs a value");
+                return args[++i];
+            }
+            switch (name)
+            {
+                case "apikey": o.ApiKey = Value(); break;
+                case "steamid": o.SteamId = Value(); break;
+                case "steampath": o.SteamPath = Value(); break;
+                case "epicmanifests": o.EpicManifests = Value(); break;
+                case "amazonlibrary": o.AmazonLibraries.Add(Value()); break;
+                case "out": case "outfile": o.OutFile = Value(); break;
+                case "stores":
+                    o.Stores.Clear();
+                    foreach (var s in Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        o.Stores.Add(s.ToLowerInvariant() switch
+                        {
+                            "steam" => Store.Steam,
+                            "epic" => Store.Epic,
+                            "amazon" => Store.Amazon,
+                            _ => throw new ArgumentException($"unknown store '{s}' (use steam, epic, amazon)"),
+                        });
+                    break;
+                case "installedonly": o.InstalledOnly = true; break;
+                case "offline": o.Offline = true; break;
+                case "noupdate": o.NoUpdate = true; break;
+                case "nopause": o.NoPause = true; break;
+                case "help": case "h": case "?": o.Help = true; break;
+                default: throw new ArgumentException($"unknown option {args[i]}");
+            }
+        }
+        return o;
+    }
+}

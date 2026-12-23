@@ -1,0 +1,59 @@
+name: Build and release
+
+# Every push to main: test, build SteamDrmCheck.exe, and publish it with
+# version.json to the release tagged "latest". The app's in-app updater reads
+# https://github.com/<repo>/releases/download/latest/version.json.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Build exe
+        run: dotnet publish src/SteamDrmCheck -c Release -r win-x64 -p:BuildNumber=${{ github.run_number }} -o publish
+
+      - name: Write version.json
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish/SteamDrmCheck.exe -Algorithm SHA256).Hash
+          [ordered]@{
+            build  = ${{ github.run_number }}
+            url    = "https://github.com/${{ github.repository }}/releases/download/latest/SteamDrmCheck.exe"
+            sha256 = $hash
+          } | ConvertTo-Json | Set-Content publish/version.json -Encoding utf8NoBOM
+          Get-Content publish/version.json
+
+      - name: Publish to the "latest" release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest --title "Latest build" --latest `
+              --notes "Download SteamDrmCheck.exe and run it. After that it updates itself."
+          }
+          # exe first, so version.json never points at a file that isn't there yet
+          gh release upload latest publish/SteamDrmCheck.exe --clobber
+          gh release upload latest publish/version.json --clobber
+          gh release edit latest --title "Latest build (${{ github.run_number }})"

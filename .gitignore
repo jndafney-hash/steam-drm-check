@@ -1,5 +1,7 @@
-steam_drm_cache.json
-steam_drm_check.csv
+bin/
+obj/
 *.csv
 *.old
+*.new
 *.download
+steam_drm_cache.json
