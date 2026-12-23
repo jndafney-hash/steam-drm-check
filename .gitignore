@@ -5,3 +5,4 @@ obj/
 *.new
 *.download
 steam_drm_cache.json
+src/SteamDrmCheck/native/

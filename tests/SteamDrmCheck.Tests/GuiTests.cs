@@ -198,5 +198,26 @@ public class GuiTests
         shell.Home();
         shell.Push(new SettingsScreen()); Shot("8-settings");
         shell.Replace(new UpdateScreen(state.Update!)); Shot("9-update");
+
+        // Progress with a TrailerSaver trailer behind it (needs ffmpeg + libmpv here).
+        var ts = Path.Combine(dir, "trailersaver");
+        Directory.CreateDirectory(Path.Combine(ts, "offline_trailers", "t1"));
+        var clip = Path.Combine(ts, "offline_trailers", "t1", "video.mp4");
+        try
+        {
+            using var ff = System.Diagnostics.Process.Start("ffmpeg", $"-y -loglevel error -f lavfi -i mandelbrot=size=1280x720:rate=30 -t 3 -pix_fmt yuv420p \"{clip}\"");
+            ff.WaitForExit();
+        }
+        catch (Exception) { return; }
+        File.WriteAllText(Path.Combine(ts, "offline_trailers", "index.json"),
+            "[{\"key\":\"steam:105600\",\"title\":\"Terraria\",\"folder\":\"t1\",\"entry\":\"video.mp4\"}]");
+        shell.Home();
+        var progress = new ProgressScreen(new Options(), SavedTrailers.Load(ts), run: false);
+        shell.Push(progress);
+        Settle();
+        progress.ShowGame(41, 310, new GameEntry { Store = Store.Steam, Id = "105600", Name = "Terraria" });
+        for (int i = 0; i < 40; i++) { Thread.Sleep(50); Settle(); }
+        Shot("10-progress-trailer");
+        shell.Home();
     }
 }

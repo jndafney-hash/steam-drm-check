@@ -41,6 +41,9 @@ public abstract class Screen : UserControl
         Shell.FocusLater(this, key);
     }
 
+    /// <summary>Optional full-bleed layer behind the screen's content (e.g. trailers).</summary>
+    protected virtual Control? Backdrop => null;
+
     Control Layout()
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(56, 44, 56, 28) };
@@ -50,7 +53,11 @@ public abstract class Screen : UserControl
         Grid.SetRow(hints, 1);
         grid.Children.Add(body);
         grid.Children.Add(hints);
-        return grid;
+        if (Backdrop is not { } back) return grid;
+        var layers = new Panel();
+        layers.Children.Add(back);
+        layers.Children.Add(grid);
+        return layers;
     }
 
     public virtual void Shown() { }
@@ -81,6 +88,8 @@ public sealed class Shell : Window
     {
         State = state;
         Title = "Steam DRM Check";
+        using (var icon = typeof(Shell).Assembly.GetManifestResourceStream("app.ico"))
+            if (icon != null) Icon = new WindowIcon(icon);
         Background = Ui.Background;
         Width = Ui.StageWidth;
         Height = Ui.StageHeight;

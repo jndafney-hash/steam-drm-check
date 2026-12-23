@@ -503,11 +503,34 @@ public sealed class ProgressScreen : Screen
     readonly TextBlock _current = Ui.Body("", Ui.Muted);
     bool _started;
     readonly Options? _options;
+    readonly SavedTrailers? _testTrailers;
+    TrailerBackdrop? _backdrop;
+    bool _backdropTried;
 
     public ProgressScreen() { }
 
-    /// <summary>Tests: check with these options instead of the settings.</summary>
-    internal ProgressScreen(Options options) => _options = options;
+    /// <summary>Tests: check with these options (and trailers) instead of the settings.</summary>
+    internal ProgressScreen(Options options, SavedTrailers? trailers = null, bool run = true)
+    {
+        _options = options;
+        _testTrailers = trailers;
+        _started = !run;
+    }
+
+    internal TrailerBackdrop? Trailers => _backdrop;
+
+    protected override Control? Backdrop
+    {
+        get
+        {
+            if (!_backdropTried)
+            {
+                _backdropTried = true;
+                _backdrop = TrailerBackdrop.TryCreate(State.Settings, _testTrailers);
+            }
+            return _backdrop?.View;
+        }
+    }
 
     protected override IEnumerable<(string, string)> Hints => new[] { ("B", "Cancel") };
 
@@ -531,7 +554,20 @@ public sealed class ProgressScreen : Screen
         _ = RunAsync();
     }
 
-    public override void Closed() => _cts.Cancel();
+    public override void Closed()
+    {
+        _cts.Cancel();
+        _backdrop?.Dispose();
+    }
+
+    internal void ShowGame(int i, int total, GameEntry g)
+    {
+        _bar.Value = (double)i / total;
+        _count.Text = i < total ? $"Game {i + 1} of {total}" : $"Checked {total} games";
+        if (i >= total) return;
+        _current.Text = $"{Labels.StoreName(g.Store)}: {g.Name}";
+        _backdrop?.OnGame(g);
+    }
 
     async Task RunAsync()
     {
@@ -574,12 +610,7 @@ public sealed class ProgressScreen : Screen
             }
 
             var total = games.Count;
-            await Checker.CheckAsync(games, o.Offline, st.Online, st.Cache, (i, g) => Dispatcher.UIThread.Post(() =>
-            {
-                _bar.Value = (double)i / total;
-                _count.Text = i < total ? $"Game {i + 1} of {total}" : $"Checked {total} games";
-                if (i < total) _current.Text = $"{Labels.StoreName(g.Store)}: {g.Name}";
-            }), ct);
+            await Checker.CheckAsync(games, o.Offline, st.Online, st.Cache, (i, g) => Dispatcher.UIThread.Post(() => ShowGame(i, total, g)), ct);
 
             var sorted = Checker.Sorted(games);
             string? csv = o.OutFile ?? Checker.DefaultCsvPath();
@@ -768,6 +799,15 @@ public sealed class DetailsScreen : Screen
 
 public sealed class SettingsScreen : Screen
 {
+    static string TrailersNote()
+    {
+        var t = SavedTrailers.Load();
+        var what = t.Clips.Count == 0
+            ? "No TrailerSaver trailers found on this PC."
+            : $"{t.Clips.Count} TrailerSaver trailers found (Steam {t.CountFor(Store.Steam)}, Epic {t.CountFor(Store.Epic)}, Amazon {t.CountFor(Store.Amazon)}).";
+        return "Plays your saved TrailerSaver trailers behind the progress bar, matched to each game's store. Nothing is downloaded. " + what;
+    }
+
     protected override Control Build()
     {
         var st = State.Settings;
@@ -779,6 +819,7 @@ public sealed class SettingsScreen : Screen
         s.Children.Add(new ToggleTile("Amazon games", "Installed games only: Amazon has no public list of owned games.", st.Amazon, v => { st.Amazon = v; Save(); }));
         s.Children.Add(new ToggleTile("Installed games only", "Skip Steam games you own but haven't installed.", st.InstalledOnly, v => { st.InstalledOnly = v; Save(); }));
         s.Children.Add(new ToggleTile("Offline", "No internet: only the files of installed games are checked.", st.Offline, v => { st.Offline = v; Save(); }));
+        s.Children.Add(new ToggleTile("Trailers while checking", TrailersNote(), st.Trailers, v => { st.Trailers = v; Save(); }));
         s.Children.Add(new Tile("Forget saved Steam login", SavedLogin.Load() != null ? "A login is saved on this PC (encrypted)." : "Nothing saved.", () =>
         {
             var had = SavedLogin.Forget();

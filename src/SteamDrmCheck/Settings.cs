@@ -11,6 +11,9 @@ public sealed class Settings
     public bool InstalledOnly { get; set; }
     public bool Offline { get; set; }
 
+    /// <summary>Play TrailerSaver's saved trailers behind the progress bar.</summary>
+    public bool Trailers { get; set; } = true;
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SteamDrmCheck", "settings.json");
 

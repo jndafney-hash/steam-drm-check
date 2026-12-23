@@ -23,6 +23,16 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   Layout is a 1280×800 stage in a Viewbox. Controller = XInput P/Invoke
   (`GamepadInput`); buttons held at start are ignored. New screens: subclass
   `Screen`, add a `GuiTests` case driving it with `Cmd`s and a screenshot.
+- **Trailers while checking**: `SavedTrailers` reads TrailerSaver's saved trailers
+  read-only (`%APPDATA%\com.trailersaver\TrailerSaver\offline_trailers\index.json`,
+  keys `steam:<id>` / `epic:` / `amazon:`, skips `.m3u8` and the `flutter.hidden.v1`
+  list). Never download or write there. `Gui/Mpv.cs` = libmpv software rendering
+  (no GPU context) on a background thread; CI puts the MD5-checked media-kit
+  libmpv build (same as TrailerSaver) in `native/libmpv-2.dll.gz` (gitignored),
+  embedded as a resource. Local builds without it: no trailers.
+  `REQUIRE_MPV=1 dotnet test` fails instead of skipping the player test
+  (needs libmpv2 + ffmpeg on Linux).
+- Icon: `Assets/app.ico` (exe + window).
 - The exe is `WinExe` (no console window); text mode opens one (`WinConsole`).
   The updater restarts the full-screen app with `--gui --no-update`.
 - **Read-only**: never write to launcher or game folders.

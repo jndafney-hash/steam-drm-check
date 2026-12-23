@@ -8,6 +8,8 @@
     <RootNamespace>SteamDrmCheck</RootNamespace>
     <AssemblyName>SteamDrmCheck</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- CI passes -p:BuildNumber=<run number>. 0 = local build, never self-updates. -->
     <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
     <Version>1.0.$(BuildNumber)</Version>
@@ -40,4 +42,9 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- libmpv for trailers: CI downloads it (the build TrailerSaver uses) into native/. Without it, no trailers. -->
+    <EmbeddedResource Include="native/libmpv-2.dll.gz" LogicalName="libmpv-2.dll.gz" Condition="Exists('native/libmpv-2.dll.gz')" />
+    <EmbeddedResource Include="Assets/app.ico" LogicalName="app.ico" />
+  </ItemGroup>
 </Project>

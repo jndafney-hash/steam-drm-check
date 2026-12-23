@@ -29,6 +29,13 @@ including in Windows' full-screen Xbox experience:
 | X / Y | Delete / Paste tiles | Backspace | Keypad: delete / paste |
 | Y | Check again | | Results: check again |
 
+While it checks, it plays the game trailers **TrailerSaver** has already saved
+on this PC behind the progress bar (muted), picking ones from the same store as
+the game being checked (that game's own trailer when it has one). It only reads
+TrailerSaver's `offline_trailers` folder: nothing is downloaded, and games on
+TrailerSaver's "Don't play" list are skipped. Turn it off in Settings →
+**Trailers while checking**.
+
 Results are listed on screen (tap or press A on a game for the details) and
 also saved to `drm_check.csv` on your Desktop.
 
@@ -106,7 +113,7 @@ The only sure test is closing the launcher and starting the game's `.exe` yourse
 ## Settings
 
 Steam / Epic / Amazon on or off, **Installed games only**, **Offline** (file
-checks only, no internet), **Forget saved Steam login**, **Check for updates**.
+checks only, no internet), **Trailers while checking**, **Forget saved Steam login**, **Check for updates**.
 Kept in `%LOCALAPPDATA%\SteamDrmCheck\settings.json`.
 
 ## Text mode (command prompt)
@@ -129,6 +136,12 @@ Run it with any option to get text output in a console window instead:
 | `--no-update` | Don't check for a newer version |
 | `--no-pause` | Don't wait for Enter at the end |
 | `--gui` | Open the full-screen app anyway |
+
+## Credits
+
+Trailers are played with [libmpv](https://mpv.io) (LGPL/GPL), the same Windows
+build TrailerSaver uses ([media-kit/libmpv-win32-video-build](https://github.com/media-kit/libmpv-win32-video-build)).
+It is packed inside the exe and unpacked once to `%LOCALAPPDATA%\SteamDrmCheck\libmpv`.
 
 ## Privacy and network
 

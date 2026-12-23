@@ -29,6 +29,19 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Get libmpv (the build TrailerSaver uses, for trailers)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/media-kit/libmpv-win32-video-build/releases/download/2023-09-24/mpv-dev-x86_64-20230924-git-652a1dd.7z"
+          Invoke-WebRequest $url -OutFile mpv.7z
+          if ((Get-FileHash mpv.7z -Algorithm MD5).Hash -ne "A832EF24B3A6FF97CD2560B5B9D04CD8") { throw "libmpv checksum mismatch" }
+          7z x -y -ompv mpv.7z libmpv-2.dll | Out-Null
+          New-Item -ItemType Directory -Force src/SteamDrmCheck/native | Out-Null
+          $in = [IO.File]::OpenRead("mpv/libmpv-2.dll")
+          $out = [IO.File]::Create("src/SteamDrmCheck/native/libmpv-2.dll.gz")
+          $gz = New-Object IO.Compression.GZipStream($out, [IO.Compression.CompressionLevel]::Optimal)
+          $in.CopyTo($gz); $gz.Dispose(); $out.Dispose(); $in.Dispose()
+
       - name: Test
         run: dotnet test -c Release
 
