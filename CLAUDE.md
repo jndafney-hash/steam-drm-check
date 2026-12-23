@@ -1,10 +1,14 @@
 # Steam DRM Check
 
-Windows console program (C#, .NET 8) that lists Steam, Epic and Amazon games
-and classifies them DRM-free / needs launcher / Locked. Unrelated to TrailerSaver.
+Windows program (C#, .NET 8) that lists Steam, Epic and Amazon games and
+classifies them DRM-free / needs launcher / Locked. Unrelated to TrailerSaver.
+Double-click (no arguments) = full-screen app (Avalonia 11, `Gui/`), used mainly
+on a handheld in Windows' Xbox full-screen experience. Any argument = text mode
+(console window). Both share `Checker`, `SteamConnector`, `Online`.
 
 ```
 dotnet test                                                   # must pass before pushing
+SCREENSHOT_DIR=shots dotnet test --filter Screenshots         # look at every screen after UI changes
 dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from Linux too
 ```
 
@@ -12,6 +16,15 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   (file heuristics), `Wiki.cs` (PCGamingWiki parsing + verdict rules), `Online.cs`
   (HTTP), `Updater.cs`, `SavedLogin.cs` + `SteamLogin.cs` + `QrConsole.cs` (Steam connection), `Program.cs` (flow + console). Tests in `tests/`, with fake
   folders and crafted PE files; no network in tests.
+- **Full-screen app (`Gui/`)**: everything must work with a controller alone
+  (no keyboard or mouse in Xbox mode) and by touch. Only `Tile`s are focusable;
+  `Shell.MoveFocus` picks the nearest tile in the pressed direction; A/Enter/tap
+  activates, B/Esc goes back. No text boxes: typing uses `KeypadScreen`.
+  Layout is a 1280×800 stage in a Viewbox. Controller = XInput P/Invoke
+  (`GamepadInput`); buttons held at start are ignored. New screens: subclass
+  `Screen`, add a `GuiTests` case driving it with `Cmd`s and a screenshot.
+- The exe is `WinExe` (no console window); text mode opens one (`WinConsole`).
+  The updater restarts the full-screen app with `--gui --no-update`.
 - **Read-only**: never write to launcher or game folders.
 - **Steam login secrets** (API key, QR refresh/access tokens): never print, log,
   cache or commit them. The only place they're stored is `SavedLogin`

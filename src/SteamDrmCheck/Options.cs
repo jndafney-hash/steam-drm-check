@@ -10,7 +10,8 @@ public sealed class Options
     public const string Usage = """
         SteamDrmCheck - which of your Steam, Epic and Amazon games need their launcher to run?
 
-        Usage: SteamDrmCheck.exe [options]
+        Usage: SteamDrmCheck.exe              full-screen app (controller, touch, mouse)
+               SteamDrmCheck.exe [options]    text mode in a console window
 
           --login qr|key           How to connect to Steam for games you haven't installed
                                    (asked if not given; the choice can be remembered)
@@ -31,6 +32,14 @@ public sealed class Options
         Options can also be written -SteamPath, --steam-path or --steam-path=value.
         """;
 
+    /// <summary>"--steam-path", "-SteamPath", "/steampath" → "steampath".</summary>
+    public static string Normalize(string arg)
+    {
+        var eq = arg.IndexOf('=');
+        if (eq > 0) arg = arg[..eq];
+        return arg.TrimStart('-', '/').Replace("-", "").ToLowerInvariant();
+    }
+
     public static Options Parse(string[] args)
     {
         var o = new Options();
@@ -40,7 +49,7 @@ public sealed class Options
             string? inline = null;
             var eq = raw.IndexOf('=');
             if (eq > 0) { inline = raw[(eq + 1)..]; raw = raw[..eq]; }
-            var name = raw.TrimStart('-', '/').Replace("-", "").ToLowerInvariant();
+            var name = Normalize(raw);
             string Value()
             {
                 if (inline != null) return inline;
@@ -80,6 +89,7 @@ public sealed class Options
                 case "noupdate": o.NoUpdate = true; break;
                 case "nopause": o.NoPause = true; break;
                 case "help": case "h": case "?": o.Help = true; break;
+                case "gui": break; // handled in Main
                 default: throw new ArgumentException($"unknown option {args[i]}");
             }
         }

@@ -29,6 +29,10 @@ public static class Updater
         }
     }
 
+    /// <summary>Only a released build running as an .exe can update itself.</summary>
+    public static bool CanUpdate =>
+        CurrentBuild > 0 && Environment.ProcessPath is { } p && p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+
     public static Info? Parse(string json)
     {
         try
@@ -57,23 +61,89 @@ public static class Updater
             try { if (File.Exists(f)) File.Delete(f); } catch (Exception) { }
     }
 
-    /// <summary>
-    /// Returns the exit code of the updated copy if it updated and ran it, otherwise null
-    /// (up to date, declined, offline, or anything failed: carry on with this version).
-    /// </summary>
-    public static async Task<int?> CheckAsync(HttpClient http, string[] args, bool interactive)
+    /// <summary>The newer release, or null if up to date / can't update. Throws if GitHub can't be read.</summary>
+    public static async Task<Info?> NewerAsync(HttpClient http)
     {
-        var exe = Environment.ProcessPath;
-        var current = CurrentBuild;
-        if (current == 0 || exe == null || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            return null; // local/dev build: nothing to compare against
+        if (!CanUpdate) return null;
+        var info = Parse(await http.GetStringAsync(VersionUrl))
+                   ?? throw new InvalidOperationException("the update information on GitHub is unreadable");
+        return info.Build > CurrentBuild ? info : null;
+    }
 
+    /// <summary>
+    /// Downloads, verifies and swaps in the new exe. Afterwards the exe path holds the new
+    /// version (the running one is renamed to .old). Throws on any problem, leaving this version in place.
+    /// </summary>
+    public static async Task InstallAsync(HttpClient http, Info info, IProgress<double>? progress = null, CancellationToken ct = default)
+    {
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("can't find this program's file");
         string newPath = exe + ".new", oldPath = exe + ".old";
         try
         {
-            var info = Parse(await http.GetStringAsync(VersionUrl));
-            if (info == null) throw new InvalidOperationException("the update information on GitHub is unreadable");
-            if (info.Build <= current)
+            using var resp = await http.GetAsync(info.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+            resp.EnsureSuccessStatusCode();
+            var total = resp.Content.Headers.ContentLength ?? 0;
+            using var ms = new MemoryStream();
+            await using (var s = await resp.Content.ReadAsStreamAsync(ct))
+            {
+                var buf = new byte[81920];
+                int n;
+                while ((n = await s.ReadAsync(buf, ct)) > 0)
+                {
+                    ms.Write(buf, 0, n);
+                    if (total > 0) progress?.Report((double)ms.Length / total);
+                }
+            }
+            var bytes = ms.ToArray();
+            var hash = Convert.ToHexString(SHA256.HashData(bytes));
+            if (!hash.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("the download didn't match its checksum");
+            if (bytes.Length < 2 || bytes[0] != 'M' || bytes[1] != 'Z')
+                throw new InvalidOperationException("the download isn't a Windows program");
+
+            await File.WriteAllBytesAsync(newPath, bytes, ct);
+            if (File.Exists(oldPath)) File.Delete(oldPath);
+            File.Move(exe, oldPath);
+            try
+            {
+                File.Move(newPath, exe);
+            }
+            catch (Exception)
+            {
+                File.Move(oldPath, exe); // put this version back
+                throw;
+            }
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("no permission to replace the program in its folder. Move it somewhere like your Documents, or download the new version from GitHub.");
+        }
+        finally
+        {
+            try { if (File.Exists(newPath)) File.Delete(newPath); } catch (Exception) { }
+        }
+    }
+
+    /// <summary>Starts the (updated) exe with these arguments.</summary>
+    public static Process? Start(IEnumerable<string> args)
+    {
+        var psi = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        return Process.Start(psi);
+    }
+
+    /// <summary>
+    /// Console mode: returns the exit code of the updated copy if it updated and ran it, otherwise null
+    /// (up to date, declined, offline, or anything failed: carry on with this version).
+    /// </summary>
+    public static async Task<int?> ConsoleCheckAsync(HttpClient http, string[] args, bool interactive)
+    {
+        if (!CanUpdate) return null;
+        var current = CurrentBuild;
+        try
+        {
+            var info = await NewerAsync(http);
+            if (info == null)
             {
                 Console.WriteLine($"Version {current} (up to date)");
                 return null;
@@ -89,43 +159,16 @@ public static class Updater
                 }
             }
             Console.WriteLine($"Downloading version {info.Build}...");
-            var bytes = await http.GetByteArrayAsync(info.Url);
-            var hash = Convert.ToHexString(SHA256.HashData(bytes));
-            if (!hash.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("the download didn't match its checksum");
-            if (bytes.Length < 2 || bytes[0] != 'M' || bytes[1] != 'Z')
-                throw new InvalidOperationException("the download isn't a Windows program");
-
-            await File.WriteAllBytesAsync(newPath, bytes);
-            if (File.Exists(oldPath)) File.Delete(oldPath);
-            File.Move(exe, oldPath);
-            try
-            {
-                File.Move(newPath, exe);
-            }
-            catch (Exception)
-            {
-                File.Move(oldPath, exe); // put this version back
-                throw;
-            }
-
+            await InstallAsync(http, info);
             Program.Info($"Updated to version {info.Build}. Starting it...");
-            var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            psi.ArgumentList.Add("--no-update");
-            using var p = Process.Start(psi)!;
+            using var p = Start(args.Append("--no-update"))!;
             await p.WaitForExitAsync();
             return p.ExitCode;
         }
-        catch (UnauthorizedAccessException)
-        {
-            Program.Warn("Can't update: no permission to replace the program in its folder. Move it somewhere like your Documents, or download the new version from GitHub.");
-        }
         catch (Exception e)
         {
-            Program.Warn($"Couldn't check for updates ({e.Message}). Carrying on with version {current}.");
+            Program.Warn($"Couldn't update ({e.Message}). Carrying on with version {current}.");
+            return null;
         }
-        try { if (File.Exists(newPath)) File.Delete(newPath); } catch (Exception) { }
-        return null;
     }
 }

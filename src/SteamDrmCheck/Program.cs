@@ -1,11 +1,38 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SteamDrmCheck;
 
 public static class Program
 {
-    public static async Task<int> Main(string[] args)
+    /// <summary>True in the full-screen app: console messages go nowhere.</summary>
+    public static bool Quiet;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        // Double-click (no options) or --gui: the full-screen app. Any other option: console mode.
+        if (args.Length == 0 || args.Any(a => Options.Normalize(a) == "gui"))
+        {
+            Quiet = true;
+            return Gui.GuiApp.Run(noUpdate: args.Any(a => Options.Normalize(a) == "noupdate"));
+        }
+        WinConsole.Ensure();
+        return ConsoleMainAsync(args).GetAwaiter().GetResult();
+    }
+
+    public static HttpClient NewHttpClient()
+    {
+        var http = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+        {
+            Timeout = TimeSpan.FromSeconds(25),
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"SteamDrmCheck/{Updater.CurrentBuild} (personal library check)");
+        return http;
+    }
+
+    static async Task<int> ConsoleMainAsync(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
         Options o;
@@ -24,7 +51,6 @@ public static class Program
             Console.WriteLine(Options.Usage);
             return 0;
         }
-
         o.SteamPath = Full(o.SteamPath);
         o.EpicManifests = Full(o.EpicManifests);
         o.AmazonLibraries = o.AmazonLibraries.Select(a => Full(a)!).ToList();
@@ -42,15 +68,10 @@ public static class Program
         Console.WriteLine($"Steam DRM Check {(build > 0 ? "version " + build : "(local build)")}");
         Updater.CleanUp();
 
-        using var http = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
-        {
-            Timeout = TimeSpan.FromSeconds(25),
-        };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"SteamDrmCheck/{build} (personal library check)");
-
+        using var http = NewHttpClient();
         if (!o.NoUpdate && !o.Offline)
         {
-            var code = await Updater.CheckAsync(http, args, interactive);
+            var code = await Updater.ConsoleCheckAsync(http, args, interactive);
             if (code != null) return code.Value; // the updated copy ran (and paused) itself
         }
 
@@ -75,60 +96,17 @@ public static class Program
 
     static async Task<int> RunAsync(Options o, HttpClient http, bool interactive)
     {
-        var cache = new Cache(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SteamDrmCheck", "cache.json"));
+        var cache = new Cache(Checker.CachePath);
         Console.CancelKeyPress += (_, _) => cache.Save();
         var online = new Online(http, cache);
-        var games = new List<GameEntry>();
 
-        // ---- Steam ----
-        if (o.Stores.Contains(Store.Steam))
-        {
-            var steam = o.SteamPath ?? SteamSource.Find();
-            if (steam == null || !Directory.Exists(steam))
-            {
-                Warn(o.SteamPath != null ? $"Steam folder not found: {o.SteamPath}" : "Steam not found (use --steam-path if it's installed).");
-                steam = null;
-            }
-            var steamGames = new List<GameEntry>();
-            if (steam != null)
-            {
-                var libs = SteamSource.Libraries(steam);
-                Console.WriteLine($"Steam: {steam}  (libraries: {string.Join(", ", libs)})");
-                steamGames = SteamSource.Installed(libs);
-            }
-            if (!o.InstalledOnly && !o.Offline)
-                steamGames = await AddOwnedSteamGamesAsync(o, online, http, steam, steamGames, interactive);
-            games.AddRange(steamGames);
-        }
+        var found = Checker.FindInstalled(o);
+        foreach (var n in found.Notes)
+            if (n.IsWarning) Warn(n.Text); else Console.WriteLine(n.Text);
+        var games = found.Games;
 
-        // ---- Epic ----
-        if (o.Stores.Contains(Store.Epic))
-        {
-            var dir = o.EpicManifests ?? EpicSource.DefaultManifestDir();
-            if (dir == null || !Directory.Exists(dir))
-            {
-                if (o.EpicManifests != null) Warn($"Epic manifests folder not found: {o.EpicManifests}");
-                else Console.WriteLine("Epic: launcher not found, skipping.");
-            }
-            else
-            {
-                var epic = EpicSource.Installed(dir);
-                Console.WriteLine($"Epic: {epic.Count} installed games");
-                games.AddRange(epic);
-            }
-        }
-
-        // ---- Amazon ----
-        if (o.Stores.Contains(Store.Amazon))
-        {
-            var libs = new List<string>(o.AmazonLibraries);
-            var def = AmazonSource.DefaultLibrary();
-            if (def != null) libs.Add(def);
-            var amazon = AmazonSource.Installed(libs);
-            Console.WriteLine(amazon.Count > 0 ? $"Amazon: {amazon.Count} installed games" : "Amazon: no installed games found.");
-            games.AddRange(amazon);
-        }
+        if (o.Stores.Contains(Store.Steam) && !o.InstalledOnly && !o.Offline)
+            games = await AddOwnedSteamGamesAsync(o, online, http, found.SteamPath, games, interactive);
 
         if (games.Count == 0)
         {
@@ -136,52 +114,23 @@ public static class Program
             return 1;
         }
 
-        // ---- check each game ----
         Console.WriteLine($"Checking {games.Count} games...");
         if (!o.Offline) Console.WriteLine("The first run looks each game up online (a few seconds per game); later runs use the saved answers.");
         var showProgress = !Console.IsOutputRedirected;
-        for (int i = 0; i < games.Count; i++)
+        await Checker.CheckAsync(games, o.Offline, online, cache, (i, g) =>
         {
-            var g = games[i];
-            if (showProgress) Console.Write("\r" + Fit($"[{i + 1}/{games.Count}] {Labels.StoreName(g.Store)}: {g.Name}", 78).PadRight(78));
-
-            if (g.Installed && g.Folder != null)
-            {
-                var (v, ev) = FileChecker.Check(g.Store, g.Folder);
-                g.Verdict = v;
-                g.Evidence = ev;
-            }
-            else
-            {
-                g.Evidence = g.Folder != null ? "game folder not found (not fully installed?)" : "not installed";
-            }
-
-            if (!o.Offline)
-            {
-                var wiki = g.Store == Store.Steam
-                    ? await online.WikiForSteamAsync(g.Id)
-                    : await online.WikiForTitleAsync(g.Store, g.Name);
-                g.WikiDrm = wiki.ToString();
-                g.Verdict = Wiki.Combine(g.Verdict, wiki.Drm);
-                if (g.Store == Store.Steam)
-                {
-                    g.StoreDrm = await online.SteamStoreDrmAsync(g.Id);
-                    g.Verdict = Wiki.WithStoreNotice(g.Verdict, g.StoreDrm);
-                }
-                if (i % 20 == 19) cache.Save();
-            }
-        }
+            if (showProgress && i < games.Count)
+                Console.Write("\r" + Fit($"[{i + 1}/{games.Count}] {Labels.StoreName(g.Store)}: {g.Name}", 78).PadRight(78));
+        });
         if (showProgress) Console.Write("\r" + new string(' ', 78) + "\r");
-        cache.Save();
 
-        // ---- results ----
-        var sorted = games.OrderBy(g => g.Verdict).ThenBy(g => g.Store).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var sorted = Checker.Sorted(games);
         Output.PrintTable(sorted, showOnline: !o.Offline);
         Console.WriteLine();
         foreach (var grp in sorted.GroupBy(g => Labels.Verdict(g.Verdict, g.Store)))
             Console.WriteLine($"  {grp.Key,-24} {grp.Count()}");
 
-        var outFile = o.OutFile ?? DefaultOutFile();
+        var outFile = o.OutFile ?? Checker.DefaultCsvPath();
         try
         {
             Output.WriteCsv(outFile, sorted);
@@ -195,124 +144,56 @@ public static class Program
         return 0;
     }
 
-    /// <summary>How we ask Steam for the owned-games list: ?key= (API key) or ?access_token= (QR sign-in).</summary>
-    sealed record Connection(string Param, string Value, string SteamId, SavedLogin? ToSave, bool FromSaved);
-
-    static async Task<List<GameEntry>> AddOwnedSteamGamesAsync(Options o, Online online, HttpClient http, string? steam, List<GameEntry> installed, bool interactive)
+    static async Task<List<GameEntry>> AddOwnedSteamGamesAsync(Options o, Online online, HttpClient http, string? steam, List<GameEntry> games, bool interactive)
     {
         var login = new SteamLogin(http);
-        var localId = o.SteamId ?? (steam != null ? SteamSource.SteamId(steam) : null);
+        var localId = SteamConnector.LocalSteamId(o, steam);
+        var useSaved = o.Login == null;
         while (true)
         {
-            var conn = await ConnectAsync(o, login, localId, interactive);
+            Connection? conn = null;
+            if (useSaved)
+            {
+                var (auto, problem) = await SteamConnector.AutomaticAsync(o, login, localId);
+                if (problem != null) Warn(problem);
+                conn = auto;
+                if (conn?.FromSaved == true)
+                    Console.WriteLine(conn.IsQr ? $"Signed in to Steam{As(conn.Account)} (saved QR sign-in)." : "Using your saved Steam API key.");
+            }
+            useSaved = false;
+            if (conn == null && interactive) conn = await AskConnectionAsync(o, login, localId);
             if (conn == null)
             {
                 Console.WriteLine("Checking installed Steam games only.");
-                return installed;
+                return games;
             }
             try
             {
-                var owned = await online.OwnedSteamGamesAsync(conn.Param, conn.Value, conn.SteamId);
+                var owned = await SteamConnector.OwnedGamesAsync(online, conn);
                 if (owned.Count == 0)
                 {
-                    Warn("Steam returned no games. Is 'Game details' set to Public in your Steam profile's privacy settings?");
-                    return installed;
+                    Warn(SteamConnector.EmptyLibraryHint);
+                    return games;
                 }
-                if (conn.ToSave != null)
-                {
-                    try
-                    {
-                        conn.ToSave.Save();
-                        Console.WriteLine("Saved (encrypted). Run with --forget to remove it.");
-                    }
-                    catch (Exception e)
-                    {
-                        Warn($"Couldn't save it ({e.Message}); you'll be asked again next time.");
-                    }
-                }
+                if (conn.ToSave != null) Console.WriteLine("Saved (encrypted). Run with --forget to remove it.");
                 Console.WriteLine($"Steam account {conn.SteamId} owns {owned.Count} games.");
-                return Merge(installed, owned);
+                return Checker.MergeOwned(games, owned);
             }
             catch (Exception e)
             {
                 Warn($"Couldn't get your owned Steam games: {e.Message}");
-                if (conn.Param == "access_token")
-                    Warn("Steam may not share the games list with this kind of sign-in. Try the API key option instead.");
-                if (e is not SteamRefusedException) return installed; // network trouble: keep everything, try next run
-                if (conn.FromSaved)
-                {
-                    SavedLogin.Forget();
-                    Warn("Removed the saved Steam login that didn't work.");
-                }
-                if (!interactive || o.ApiKey != null) return installed;
+                if (conn.IsQr) Warn("Steam may not share the games list with this kind of sign-in. Try the API key option instead.");
+                if (e is not SteamRefusedException || !interactive || o.ApiKey != null) return games;
+                if (conn.FromSaved) Warn("Removed the saved Steam login that didn't work.");
                 o.Login = null; // back to the menu
             }
         }
     }
 
-    static List<GameEntry> Merge(List<GameEntry> installed, Dictionary<string, string> owned)
+    static string As(string account) => account != "" ? " as " + account : "";
+
+    static async Task<Connection?> AskConnectionAsync(Options o, SteamLogin login, string? localId)
     {
-        var byId = installed.ToDictionary(g => g.Id);
-        foreach (var (id, name) in owned)
-        {
-            if (byId.TryGetValue(id, out var g))
-            {
-                if (g.Name.StartsWith("App ")) g.Name = name;
-                continue;
-            }
-            if (SteamSource.IsTool(id, name)) continue;
-            byId[id] = new GameEntry { Store = Store.Steam, Id = id, Name = name };
-        }
-        return byId.Values.ToList();
-    }
-
-    static async Task<Connection?> ConnectAsync(Options o, SteamLogin login, string? localId, bool interactive)
-    {
-        // 1. A key given on the command line / environment always wins (and isn't saved).
-        var key = o.ApiKey ?? Environment.GetEnvironmentVariable("STEAM_API_KEY");
-        if (!string.IsNullOrWhiteSpace(key))
-        {
-            var id = localId ?? AskSteamId(interactive);
-            return id == null ? null : new Connection("key", key.Trim(), id, null, false);
-        }
-
-        // 2. Remembered from an earlier run.
-        var saved = SavedLogin.Load();
-        if (saved != null && o.Login == null)
-        {
-            if (saved.Kind == SavedLogin.ApiKey)
-            {
-                var id = localId ?? AskSteamId(interactive);
-                if (id != null)
-                {
-                    Console.WriteLine("Using your saved Steam API key.");
-                    return new Connection("key", saved.Secret, id, null, true);
-                }
-            }
-            else
-            {
-                try
-                {
-                    var access = await login.AccessTokenAsync(saved.Secret, saved.SteamId);
-                    Console.WriteLine($"Signed in to Steam{(saved.Account != "" ? " as " + saved.Account : "")} (saved QR sign-in).");
-                    return new Connection("access_token", access, o.SteamId ?? saved.SteamId, null, true);
-                }
-                catch (SteamRefusedException e)
-                {
-                    Warn($"Your saved Steam sign-in no longer works ({e.Message}). Please connect again.");
-                    SavedLogin.Forget();
-                }
-                catch (Exception e)
-                {
-                    Warn($"Couldn't reach Steam to use your saved sign-in ({e.Message}).");
-                    return null;
-                }
-            }
-        }
-
-        if (!interactive) return null;
-
-        // 3. Ask.
         while (true)
         {
             var choice = o.Login;
@@ -325,12 +206,10 @@ public static class Program
                 Console.WriteLine("  2) Paste a Steam Web API key");
                 Console.WriteLine("  Enter) Skip: check installed games only");
                 Console.Write("Choose 1, 2 or Enter: ");
-                var answer = Console.ReadLine()?.Trim();
-                choice = answer switch { "1" => "qr", "2" => "key", _ => null };
+                choice = Console.ReadLine()?.Trim() switch { "1" => "qr", "2" => "key", _ => null };
                 if (choice == null) return null;
             }
-
-            var conn = choice == "qr" ? await QrSignInAsync(login) : KeyFromUser(localId, interactive);
+            var conn = choice == "qr" ? await QrSignInAsync(login) : KeyFromUser(localId);
             if (conn != null) return conn;
         }
     }
@@ -338,9 +217,7 @@ public static class Program
     static async Task<Connection?> QrSignInAsync(SteamLogin login)
     {
         Console.WriteLine();
-        Note("Security: this signs this program in to your Steam account. It only reads your games list, " +
-             "but a copy of the sign-in could be used to get into your account, so it's only kept encrypted " +
-             "for your Windows user, and only if you say so. End it any time with --forget, or by removing " +
+        Note("Security: " + SteamConnector.QrSecurityNote + " End it any time with --forget, or by removing " +
              "\"Steam DRM Check\" from the authorized devices in your Steam account settings.");
         SteamLogin.QrSession session;
         try
@@ -385,28 +262,25 @@ public static class Program
                 Warn("Signed in, but couldn't read your SteamID from Steam's answer.");
                 return null;
             }
-            Info($"Signed in{(ok.Account != "" ? " as " + ok.Account : "")}.");
-            var save = AskRemember("this sign-in")
-                ? new SavedLogin(SavedLogin.QrSignIn, ok.RefreshToken, id, ok.Account)
-                : null;
-            return new Connection("access_token", ok.AccessToken, id, save, false);
+            Info($"Signed in{As(ok.Account)}.");
+            var save = AskRemember("this sign-in") ? new SavedLogin(SavedLogin.QrSignIn, ok.RefreshToken, id, ok.Account) : null;
+            return new Connection("access_token", ok.AccessToken, id, ok.Account, save, false);
         }
         Warn("The QR code wasn't scanned in time.");
         return null;
     }
 
-    static Connection? KeyFromUser(string? localId, bool interactive)
+    static Connection? KeyFromUser(string? localId)
     {
         Console.WriteLine();
-        Note("An API key can only read Steam data; it can't sign in to your account or buy anything. " +
-             "Get one at https://steamcommunity.com/dev/apikey (any domain name works, e.g. localhost).");
+        Note(SteamConnector.KeySecurityNote + " Get one at https://steamcommunity.com/dev/apikey (any domain name works, e.g. localhost).");
         Console.Write("Paste your key (Enter to go back): ");
         var key = ReadSecret().Trim();
         if (key == "") return null;
-        var id = localId ?? AskSteamId(interactive);
+        var id = localId ?? AskSteamId();
         if (id == null) return null;
         var save = AskRemember("your key") ? new SavedLogin(SavedLogin.ApiKey, key, id, "") : null;
-        return new Connection("key", key, id, save, false);
+        return new Connection("key", key, id, "", save, false);
     }
 
     static bool AskRemember(string what)
@@ -417,26 +291,16 @@ public static class Program
         return string.IsNullOrEmpty(a) || a.StartsWith("y", StringComparison.OrdinalIgnoreCase);
     }
 
-    static string? AskSteamId(bool interactive)
+    static string? AskSteamId()
     {
-        if (!interactive)
-        {
-            Warn("Couldn't find your SteamID (use --steam-id).");
-            return null;
-        }
         Console.Write("Your SteamID64 (17 digits, see your Steam profile's URL; Enter to skip): ");
         var id = Console.ReadLine()?.Trim();
-        return !string.IsNullOrEmpty(id) && id.Length == 17 && id.All(char.IsDigit) ? id : null;
+        return IsSteamId(id) ? id : null;
     }
+
+    public static bool IsSteamId(string? id) => id is { Length: 17 } && id.All(char.IsDigit) && id.StartsWith("7656");
 
     static string? Full(string? path) => string.IsNullOrWhiteSpace(path) ? path : Path.GetFullPath(path);
-
-    static string DefaultOutFile()
-    {
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (string.IsNullOrEmpty(desktop) || !Directory.Exists(desktop)) desktop = Directory.GetCurrentDirectory();
-        return Path.Combine(desktop, "drm_check.csv");
-    }
 
     static string ReadSecret()
     {
@@ -460,17 +324,36 @@ public static class Program
 
     /// <summary>Short explanatory text (security notes), in grey.</summary>
     public static void Note(string msg) => Colored(msg, ConsoleColor.DarkGray);
-
     public static void Info(string msg) => Colored(msg, ConsoleColor.Green);
     public static void Warn(string msg) => Colored(msg, ConsoleColor.Yellow);
     public static void Error(string msg) => Colored(msg, ConsoleColor.Red);
 
     static void Colored(string msg, ConsoleColor c)
     {
+        if (Quiet) return;
         if (!Console.IsOutputRedirected) Console.Write("\r" + new string(' ', 78) + "\r");
         var old = Console.ForegroundColor;
         Console.ForegroundColor = c;
         Console.WriteLine(msg);
         Console.ForegroundColor = old;
+    }
+}
+
+/// <summary>
+/// The exe is a Windows GUI program (no console window when double-clicked in Xbox mode).
+/// Console mode opens its own console window unless output is redirected to a file or pipe.
+/// </summary>
+static class WinConsole
+{
+    [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+    [DllImport("kernel32.dll")] static extern bool AllocConsole();
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+
+    public static void Ensure()
+    {
+        if (!OperatingSystem.IsWindows() || GetConsoleWindow() != IntPtr.Zero) return;
+        var output = GetStdHandle(-11);
+        if (output != IntPtr.Zero && output != new IntPtr(-1)) return; // redirected
+        AllocConsole();
     }
 }

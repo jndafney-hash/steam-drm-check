@@ -11,13 +11,26 @@ It only reads files and never changes anything. It updates itself.
 1. Download **[SteamDrmCheck.exe](https://github.com/jndafney-hash/steam-drm-check/releases/download/latest/SteamDrmCheck.exe)**
    (from the [latest release](https://github.com/jndafney-hash/steam-drm-check/releases/latest)).
    Nothing else to install.
-2. Double-click it. The first time, Windows may say "Windows protected your PC"
-   because the program isn't signed: click **More info → Run anyway**.
-3. To include Steam games you haven't installed, connect to Steam when it asks
-   (see below), or press Enter to check installed games only.
+2. Start it (double-click, or add it to Winhanced / your launcher). The first
+   time, Windows may say "Windows protected your PC" because the program isn't
+   signed: choose **More info → Run anyway**.
+3. Choose **Check my games**. To include Steam games you haven't installed,
+   choose **Connect to Steam** first (see below).
 
-Results are shown in the window and saved to `drm_check.csv` on your Desktop
-(opens in Excel), with the evidence for each verdict.
+It opens full screen and works with a **controller, touch or mouse/keyboard**,
+including in Windows' full-screen Xbox experience:
+
+| Controller | Touch / mouse | Keyboard | Does |
+|---|---|---|---|
+| D-pad / left stick | | Arrow keys | Move between tiles |
+| A | Tap / click | Enter | Select |
+| B | | Esc | Back (on results: home) |
+| LB / RB | Tap a filter | Page Up / Down | Switch results filter |
+| X / Y | Delete / Paste tiles | Backspace | Keypad: delete / paste |
+| Y | Check again | | Results: check again |
+
+Results are listed on screen (tap or press A on a game for the details) and
+also saved to `drm_check.csv` on your Desktop.
 
 ## Connecting to Steam
 
@@ -25,15 +38,15 @@ Only needed for Steam games you own but haven't installed. Pick one:
 
 | | How | Security |
 |---|---|---|
-| **1. QR code** (easiest) | Scan the code in the window with the Steam app (Steam Guard shield → Scan a QR code) | Signs this program in to your Steam account. It only reads your games list, but a stolen copy of the sign-in could be used to get into your account. Lasts several months. |
-| **2. API key** | Paste a [Steam Web API key](https://steamcommunity.com/dev/apikey) (any domain name works, e.g. `localhost`) | Can only read Steam data; can't sign in to your account or buy anything. |
+| **1. QR code** (easiest) | Scan the code on screen with the Steam app (Steam Guard shield → Scan a QR code). No typing. | Signs this program in to your Steam account. It only reads your games list, but a stolen copy of the sign-in could be used to get into your account. Lasts several months. |
+| **2. API key** | Enter a [Steam Web API key](https://steamcommunity.com/dev/apikey) (any domain name works, e.g. `localhost`) on the on-screen keypad, or use Paste | Can only read Steam data; can't sign in to your account or buy anything. |
 
 Either way it asks whether to **remember** it on this PC. If you say yes, it's
 saved in `%LOCALAPPDATA%\SteamDrmCheck\login.bin`, encrypted with Windows'
 own protection so only your Windows account on this PC can read it, and you
 won't be asked again. It's never shown or sent anywhere but Steam.
 
-- **Remove it:** run `SteamDrmCheck.exe --forget`. A QR sign-in also appears
+- **Remove it:** Settings → **Forget saved Steam login** (or `SteamDrmCheck.exe --forget`). A QR sign-in also appears
   among the authorized devices in your Steam account settings; removing it
   there ends it too. An API key can be revoked on the API key page.
 - If a saved login stops working (expired or revoked), it's deleted and you're
@@ -47,9 +60,10 @@ offer it to other programs, so it could stop working; the API key is the backup.
 ## Updates
 
 Each time it starts, the program checks this repository's latest release. If
-there's a newer version it asks `Update now? [Y/n]`, downloads it, checks it
-against its SHA-256 checksum, replaces itself and starts the new version.
-If GitHub can't be reached it just carries on. `--no-update` skips the check.
+there's a newer version, an **Update to version N** tile appears at the top of
+the home screen: it downloads the new version, checks it against its SHA-256
+checksum, replaces itself and restarts. Settings → **Check for updates** checks
+on demand. If GitHub can't be reached it just carries on.
 If the program sits in a folder you can't write to (like Program Files), move
 it to e.g. your Documents so it can update.
 
@@ -89,9 +103,15 @@ don't change the verdict.
 Games with no files to check and no wiki entry are **Unknown**.
 The only sure test is closing the launcher and starting the game's `.exe` yourself.
 
-## Options
+## Settings
 
-Run it from a command prompt to use these:
+Steam / Epic / Amazon on or off, **Installed games only**, **Offline** (file
+checks only, no internet), **Forget saved Steam login**, **Check for updates**.
+Kept in `%LOCALAPPDATA%\SteamDrmCheck\settings.json`.
+
+## Text mode (command prompt)
+
+Run it with any option to get text output in a console window instead:
 
 | Option | What it does |
 |---|---|
@@ -108,6 +128,7 @@ Run it from a command prompt to use these:
 | `--out <file.csv>` | Where to save the list |
 | `--no-update` | Don't check for a newer version |
 | `--no-pause` | Don't wait for Enter at the end |
+| `--gui` | Open the full-screen app anyway |
 
 ## Privacy and network
 
@@ -124,6 +145,7 @@ Run it from a command prompt to use these:
 ```
 dotnet test
 dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish
+SCREENSHOT_DIR=shots dotnet test --filter Screenshots   # PNG of every screen
 ```
 
 Pushing to `main` builds and publishes the release automatically
@@ -131,7 +153,9 @@ Pushing to `main` builds and publishes the release automatically
 
 ## Status
 
-Unit-tested, and run against simulated Steam, Epic and Amazon libraries.
-Not yet confirmed on a real Windows PC, and the PCGamingWiki lookups and
+Unit- and UI-tested (screens driven by simulated controller input, rendered
+headless), and run against simulated Steam, Epic and Amazon libraries.
+Controller input (XInput), touch and the self-update swap haven't been tried
+on a real Windows handheld yet, and the PCGamingWiki lookups and
 Amazon/Epic detection details (store names on the wiki, `FuelSDK`, registry
 entries) haven't been checked against real data yet. Please report problems.
