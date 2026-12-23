@@ -11,7 +11,7 @@ using Avalonia.VisualTree;
 namespace SteamDrmCheck.Gui;
 
 /// <summary>Everything the user can do, from controller, keyboard, touch or mouse.</summary>
-public enum Cmd { Up, Down, Left, Right, Accept, Back, X, Y, PrevTab, NextTab }
+public enum Cmd { Up, Down, Left, Right, Accept, Back, X, Y, PrevTab, NextTab, Menu }
 
 /// <summary>One full-screen page. Screens build their content in Build() and can rebuild it.</summary>
 public abstract class Screen : UserControl
@@ -44,8 +44,15 @@ public abstract class Screen : UserControl
     /// <summary>Optional full-bleed layer behind the screen's content (e.g. trailers).</summary>
     protected virtual Control? Backdrop => null;
 
+    /// <summary>Drawn over the screen below it (side menus).</summary>
+    protected internal virtual bool IsOverlay => false;
+
+    /// <summary>Build() fills the whole stage itself (no margins or hint bar added).</summary>
+    protected virtual bool FullBleed => false;
+
     Control Layout()
     {
+        if (FullBleed) return Build();
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Margin = new Thickness(56, 44, 56, 28) };
         var body = Build();
         var hints = Ui.HintBar(Hints);
@@ -54,6 +61,7 @@ public abstract class Screen : UserControl
         grid.Children.Add(body);
         grid.Children.Add(hints);
         if (Backdrop is not { } back) return grid;
+        if (back.Parent is Panel old) old.Children.Remove(back);
         var layers = new Panel();
         layers.Children.Add(back);
         layers.Children.Add(grid);
@@ -148,6 +156,11 @@ public sealed class Shell : Window
         s.Shell = this;
         s.EnsureBuilt();
         _stage.Children.Clear();
+        if (s.IsOverlay && _stack.Count > 1 && _stack.ElementAt(1) is { } below)
+        {
+            below.EnsureBuilt();
+            _stage.Children.Add(below);
+        }
         _stage.Children.Add(s);
         s.Shown();
         FocusLater(s, s.InitialFocusKey);
@@ -264,6 +277,7 @@ public sealed class Shell : Window
             Key.Back or Key.Delete => Cmd.X,
             Key.PageUp => Cmd.PrevTab,
             Key.PageDown => Cmd.NextTab,
+            Key.Apps or Key.F10 => Cmd.Menu,
             _ => null,
         };
         if (c == null) return;
@@ -280,7 +294,7 @@ public sealed class Shell : Window
 public sealed class GamepadInput : IDisposable
 {
     const ushort Up = 0x0001, Down = 0x0002, Left = 0x0004, Right = 0x0008,
-        LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
+        MenuButton = 0x0010, LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
     const short StickOn = 16000, StickOff = 9000;
 
     public event Action<Cmd>? Command;
@@ -373,6 +387,7 @@ public sealed class GamepadInput : IDisposable
         Fire(pressed, Y, Cmd.Y);
         Fire(pressed, LB, Cmd.PrevTab);
         Fire(pressed, RB, Cmd.NextTab);
+        Fire(pressed, MenuButton, Cmd.Menu);
 
         // Directions: on press, then repeat while held.
         var dirs = (ushort)(now & (Up | Down | Left | Right));

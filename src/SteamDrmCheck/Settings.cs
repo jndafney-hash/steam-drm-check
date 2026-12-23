@@ -42,6 +42,7 @@ public sealed class Settings
             s.Amazon = B("amazon", true);
             s.InstalledOnly = B("installedOnly", false);
             s.Offline = B("offline", false);
+            s.Trailers = B("trailers", true);
         }
         catch (Exception) { }
         return s;
@@ -61,6 +62,7 @@ public sealed class Settings
             w.WriteBoolean("amazon", Amazon);
             w.WriteBoolean("installedOnly", InstalledOnly);
             w.WriteBoolean("offline", Offline);
+            w.WriteBoolean("trailers", Trailers);
             w.WriteEndObject();
         }
         catch (Exception) { }

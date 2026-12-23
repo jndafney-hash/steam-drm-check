@@ -26,14 +26,24 @@ public sealed class AppState : IDisposable
     public bool StartupDone { get; internal set; }
 
     public Updater.Info? Update { get; set; }
-    public Results? Last { get; set; }
+    public ScanManager Scans { get; }
+
+    Results? _sample;
+
+    /// <summary>The latest results of every store (tests can set sample results).</summary>
+    public Results? Last
+    {
+        get => _sample ?? Scans.Combined();
+        set => _sample = value;
+    }
 
     /// <summary>Raised (on the UI thread) when background startup work changes something.</summary>
     public event Action? Changed;
 
-    public AppState(Settings settings)
+    public AppState(Settings settings, string? checksDir = null)
     {
         Settings = settings;
+        Scans = new ScanManager(this, checksDir ?? ScanManager.DefaultDir);
         Online = new Online(Http, Cache);
         Login = new SteamLogin(Http);
     }
@@ -96,6 +106,7 @@ public sealed class AppState : IDisposable
 
     public void Dispose()
     {
+        Scans.SaveAll();
         Cache.Save();
         Http.Dispose();
     }
@@ -116,6 +127,7 @@ public sealed class GuiApp : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var state = new AppState(Settings.Load()) { NoUpdate = NoUpdate };
+            state.Scans.LoadSaved();
             var shell = new Shell(state) { WindowState = WindowState.FullScreen };
             shell.Push(new HomeScreen());
             shell.StartGamepad();

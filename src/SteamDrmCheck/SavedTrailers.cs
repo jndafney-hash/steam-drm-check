@@ -94,12 +94,18 @@ public sealed class SavedTrailers
     /// TrailerSaver saved one (and it isn't <paramref name="current"/>), otherwise a shuffled
     /// one from the same store. Null if there's none for that store.
     /// </summary>
-    public SavedClip? Pick(GameEntry game, SavedClip? current = null)
+    public SavedClip? Pick(GameEntry game, SavedClip? current = null) => Pick(game.Store, game, current);
+
+    /// <summary>A trailer from <paramref name="store"/>: <paramref name="game"/>'s own if saved, else shuffled.</summary>
+    public SavedClip? Pick(Store store, GameEntry? game, SavedClip? current = null)
     {
-        var own = Clips.FirstOrDefault(c => c.Store == game.Store &&
-            (c.GameId == game.Id || (game.Store != Store.Steam && SameTitle(c.Title, game.Name))));
-        if (own != null && own != current) return own;
-        return Shuffled(game.Store, current);
+        if (game != null && game.Store == store)
+        {
+            var own = Clips.FirstOrDefault(c => c.Store == store &&
+                (c.GameId == game.Id || (store != Store.Steam && SameTitle(c.Title, game.Name))));
+            if (own != null && own != current) return own;
+        }
+        return Shuffled(store, current);
     }
 
     SavedClip? Shuffled(Store store, SavedClip? current)

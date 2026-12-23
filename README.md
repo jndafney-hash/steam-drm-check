@@ -14,8 +14,18 @@ It only reads files and never changes anything. It updates itself.
 2. Start it (double-click, or add it to Winhanced / your launcher). The first
    time, Windows may say "Windows protected your PC" because the program isn't
    signed: choose **More info → Run anyway**.
-3. Choose **Check my games**. To include Steam games you haven't installed,
-   choose **Connect to Steam** first (see below).
+3. Choose **Check my games**, then **Steam**, **Epic**, **Amazon** or **All of
+   them at once**. To include Steam games you haven't installed, choose
+   **Connect to Steam** first (see below).
+
+Each store is its own check, and several can run at the same time:
+- **B** goes back to the home screen and the check **keeps running**; the home
+  screen shows every running check. Select one to watch it again.
+- **Pause / Resume**: Y, or the Pause tile. Nothing is lost.
+- Checks are **saved as they go**. Quit the app (or the PC sleeps) and the
+  check carries on from where it was the next time you open it.
+- **Cancel** is only in the check's side menu (the controller's Menu ☰
+  button, or the Menu tile), and asks first.
 
 It opens full screen and works with a **controller, touch or mouse/keyboard**,
 including in Windows' full-screen Xbox experience:
@@ -24,14 +34,17 @@ including in Windows' full-screen Xbox experience:
 |---|---|---|---|
 | D-pad / left stick | | Arrow keys | Move between tiles |
 | A | Tap / click | Enter | Select |
-| B | | Esc | Back (on results: home) |
+| B | | Esc | Back (on a check or results: home; the check keeps running) |
+| Y | Pause tile | | On a check: pause / resume |
+| Menu ☰ | Menu tile | F10 / Menu key | On a check: side menu (pause, home, cancel) |
 | LB / RB | Tap a filter | Page Up / Down | Switch results filter |
 | X / Y | Delete / Paste tiles | Backspace | Keypad: delete / paste |
 | Y | Check again | | Results: check again |
 
 While it checks, it plays the game trailers **TrailerSaver** has already saved
-on this PC behind the progress bar (muted), picking ones from the same store as
-the game being checked (that game's own trailer when it has one). It only reads
+on this PC behind the progress bar (muted): a Steam check shows Steam trailers,
+an Epic check Epic trailers, and so on (the game being checked gets its own
+trailer when TrailerSaver saved one). It only reads
 TrailerSaver's `offline_trailers` folder: nothing is downloaded, and games on
 TrailerSaver's "Don't play" list are skipped. Turn it off in Settings →
 **Trailers while checking**.

@@ -53,39 +53,38 @@ internal sealed class VideoView : Control
 }
 
 /// <summary>
-/// Saved TrailerSaver trailers playing behind the progress screen, matched to the
-/// store of the game being checked. Switches when a trailer ends, or when the check
-/// moves on to another store. Muted. Nothing shows if there are no trailers for that store.
+/// Saved TrailerSaver trailers of one store playing behind a check, muted. When a trailer
+/// ends, the next is the game being checked (if TrailerSaver saved its trailer) or a
+/// shuffled one from the same store.
 /// </summary>
 internal sealed class TrailerBackdrop : IDisposable
 {
-    const double MinSeconds = 6;
-
     readonly SavedTrailers _trailers;
+    readonly Store _store;
     readonly MpvPlayer _player;
     readonly VideoView _view;
     readonly TextBlock _caption = Ui.Small("");
     readonly HashSet<SavedClip> _bad = new();
     SavedClip? _clip;
-    DateTime _started;
     GameEntry? _game;
-    bool _disposed;
+    bool _disposed, _paused;
 
     public Control View { get; }
 
-    /// <summary>Null if trailers are off, none are saved, or the player can't run here.</summary>
-    public static TrailerBackdrop? TryCreate(Settings settings, SavedTrailers? trailers = null)
+    /// <summary>Null if trailers are off, there are none for this store, or the player can't run here.</summary>
+    public static TrailerBackdrop? TryCreate(Settings settings, Store store, SavedTrailers? trailers = null)
     {
         if (!settings.Trailers) return null;
         trailers ??= SavedTrailers.Load();
-        if (trailers.Clips.Count == 0) return null;
+        if (trailers.CountFor(store) == 0) return null;
         var player = MpvPlayer.TryCreate();
-        return player == null ? null : new TrailerBackdrop(trailers, player);
+        return player == null ? null : new TrailerBackdrop(trailers, store, player);
     }
 
-    TrailerBackdrop(SavedTrailers trailers, MpvPlayer player)
+    TrailerBackdrop(SavedTrailers trailers, Store store, MpvPlayer player)
     {
         _trailers = trailers;
+        _store = store;
         _player = player;
         _view = new VideoView(player) { Opacity = 0 };
         _player.Ended += ok => Dispatcher.UIThread.Post(() => OnEnded(ok));
@@ -114,31 +113,38 @@ internal sealed class TrailerBackdrop : IDisposable
         panel.Children.Add(shade);
         panel.Children.Add(_caption);
         View = panel;
+        PlayNext();
     }
 
     public string? NowShowing => _clip?.Title;
 
-    /// <summary>The check moved on to <paramref name="g"/>.</summary>
+    /// <summary>The check moved on to <paramref name="g"/> (its trailer plays next).</summary>
     public void OnGame(GameEntry g)
     {
         if (_disposed) return;
         _game = g;
-        if (_clip == null || (_clip.Store != g.Store && (DateTime.UtcNow - _started).TotalSeconds >= MinSeconds))
-            PlayFor(g);
+        if (_clip == null) PlayNext();
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (_disposed || paused == _paused) return;
+        _paused = paused;
+        _player.SetPaused(paused);
     }
 
     void OnEnded(bool ok)
     {
         if (_disposed) return;
         if (!ok && _clip != null) _bad.Add(_clip);
-        if (_game != null) PlayFor(_game);
+        PlayNext();
     }
 
-    void PlayFor(GameEntry g)
+    void PlayNext()
     {
         SavedClip? next = null;
         for (int i = 0; i < 4 && (next == null || _bad.Contains(next)); i++)
-            next = _trailers.Pick(g, _clip);
+            next = _trailers.Pick(_store, _game, _clip);
         if (next == null || _bad.Contains(next))
         {
             if (_clip != null) _player.Stop();
@@ -149,8 +155,8 @@ internal sealed class TrailerBackdrop : IDisposable
             return;
         }
         _clip = next;
-        _started = DateTime.UtcNow;
         _player.Play(next.Video);
+        if (_paused) _player.SetPaused(true);
         _view.Opacity = 1;
         _caption.Text = string.IsNullOrEmpty(next.Title) ? "" : "Trailer: " + next.Title;
     }

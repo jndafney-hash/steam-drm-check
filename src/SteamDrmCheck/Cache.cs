@@ -31,6 +31,7 @@ public sealed class Cache
 
     public bool TryGet(string key, out string value)
     {
+        lock (_entries)
         if (_entries.TryGetValue(key, out var e) && DateTime.UtcNow - e.time < MaxAge)
         {
             value = e.value;
@@ -40,17 +41,22 @@ public sealed class Cache
         return false;
     }
 
-    public void Set(string key, string value) => _entries[key] = (value, DateTime.UtcNow);
+    public void Set(string key, string value)
+    {
+        lock (_entries) _entries[key] = (value, DateTime.UtcNow);
+    }
 
     public void Save()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            List<KeyValuePair<string, (string value, DateTime time)>> entries;
+            lock (_entries) entries = _entries.ToList();
             using var fs = File.Create(_path);
             using var w = new Utf8JsonWriter(fs, new JsonWriterOptions { Indented = true });
             w.WriteStartObject();
-            foreach (var (k, e) in _entries)
+            foreach (var (k, e) in entries)
             {
                 w.WriteStartObject(k);
                 w.WriteString("v", e.value);

@@ -23,6 +23,7 @@ public sealed class HomeScreen : Screen
         {
             _hooked = true;
             State.Changed += () => { if (Shell.Current == this) Rebuild(); };
+            State.Scans.Changed += () => { if (Shell.Current == this) Rebuild(); };
         }
         Rebuild();
     }
@@ -37,9 +38,13 @@ public sealed class HomeScreen : Screen
             tiles.Children.Add(new Tile($"Update to version {up.Build}", $"You have version {Updater.CurrentBuild}. Takes a few seconds.",
                 () => Shell.Push(new UpdateScreen(up))));
 
+        foreach (var scan in State.Scans.Active)
+            tiles.Children.Add(new Tile(ScanTitle(scan), ScanSubtitle(scan), () => Shell.Push(new ScanScreen(scan.Store)))
+            { Key = "scan:" + scan.Store });
+
         tiles.Children.Add(new Tile("Check my games",
-            stores == "" ? "No stores selected: turn some on in Settings." : $"Looks at your {stores} games.",
-            StartCheck));
+            stores == "" ? "No stores selected: turn some on in Settings." : $"Choose {stores}, or all of them at once.",
+            StartCheck) { Key = "check" });
 
         var steamSub = State.Settings.Offline ? "Offline mode is on (Settings)." :
             !State.StartupDone && State.Steam == null ? "Checking for a saved login..." : State.SteamStatus;
@@ -48,11 +53,11 @@ public sealed class HomeScreen : Screen
             () => Shell.Push(new ConnectScreen())));
 
         if (State.Last is { } last)
-            tiles.Children.Add(new Tile("Last results", $"{last.Games.Count} games, checked {last.When:t}.",
-                () => Shell.Push(new ResultsScreen())));
+            tiles.Children.Add(new Tile("Results", ResultsSubtitle(last),
+                () => Shell.Push(new ResultsScreen())) { Key = "results" });
 
         tiles.Children.Add(new Tile("Settings", "Stores, offline mode, saved login, updates.", () => Shell.Push(new SettingsScreen())));
-        tiles.Children.Add(new Tile("Quit", null, GuiApp.Quit));
+        tiles.Children.Add(new Tile("Quit", null, Quit) { Key = "quit" });
 
         var head = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 26) };
         head.Children.Add(Ui.Title("Steam DRM Check"));
@@ -72,7 +77,41 @@ public sealed class HomeScreen : Screen
             Shell.Push(new MessageScreen("No stores selected", "Turn on at least one store in Settings.", "OK", () => Shell.Pop()));
             return;
         }
-        Shell.Push(new ProgressScreen());
+        Shell.Push(new StoresScreen());
+    }
+
+    static string ScanTitle(Scan s) => s.Status switch
+    {
+        ScanStatus.Preparing => $"{Labels.StoreName(s.Store)} check: starting",
+        ScanStatus.Running => $"Checking {Labels.StoreName(s.Store)}: game {Math.Min(s.Next + 1, s.Total)} of {s.Total}",
+        ScanStatus.Paused => $"{Labels.StoreName(s.Store)} check paused: {s.Next} of {s.Total} checked",
+        _ => $"{Labels.StoreName(s.Store)} check couldn't start",
+    };
+
+    static string ScanSubtitle(Scan s) => s.Status switch
+    {
+        ScanStatus.Failed => "Select to see why.",
+        ScanStatus.Paused => "Select to carry on.",
+        _ => s.Current is { } g ? $"Now: {g.Name}. Select to watch." : "Select to watch.",
+    };
+
+    string ResultsSubtitle(Results last)
+    {
+        var parts = Enum.GetValues<Store>().Select(st => State.Scans.LastDone(st) is { } d
+            ? $"{Labels.StoreName(st)} {d.Total} ({d.Finished:g})" : null).OfType<string>().ToList();
+        return $"{last.Games.Count} games" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : "") + ".";
+    }
+
+    void Quit()
+    {
+        if (!State.Scans.AnyRunning)
+        {
+            GuiApp.Quit();
+            return;
+        }
+        Shell.Push(new AskScreen("Quit while checking?",
+            "The checks are saved and carry on the next time you open the app.",
+            "Quit", "Keep checking", yes => { if (yes) GuiApp.Quit(); else Shell.Pop(); }) { SafeDefault = true });
     }
 }
 
@@ -408,6 +447,11 @@ public sealed class AskScreen : Screen
     readonly string _title, _body, _yes, _no;
     readonly Action<bool> _answer;
 
+    /// <summary>Focus "no" first, so a quick A press doesn't do something destructive.</summary>
+    public bool SafeDefault { get; init; }
+
+    protected override string? DefaultFocusKey => SafeDefault ? "no" : null;
+
     public AskScreen(string title, string body, string yes, string no, Action<bool> answer)
     {
         _title = title; _body = body; _yes = yes; _no = no; _answer = answer;
@@ -418,8 +462,8 @@ public sealed class AskScreen : Screen
         var s = new StackPanel { Spacing = 18, MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
         s.Children.Add(Ui.Title(_title));
         s.Children.Add(Ui.Body(_body, Ui.Muted));
-        s.Children.Add(new Tile(_yes, null, () => _answer(true)));
-        s.Children.Add(new Tile(_no, null, () => _answer(false)));
+        s.Children.Add(new Tile(_yes, null, () => _answer(true)) { Key = "yes" });
+        s.Children.Add(new Tile(_no, null, () => _answer(false)) { Key = "no" });
         return s;
     }
 
@@ -494,141 +538,6 @@ public sealed class BusyScreen : Screen
 // ======================================================================
 // Checking and results
 // ======================================================================
-
-public sealed class ProgressScreen : Screen
-{
-    readonly CancellationTokenSource _cts = new();
-    readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 1, Height = 14 };
-    readonly TextBlock _count = Ui.Body("Finding your games...", Ui.Text, 26);
-    readonly TextBlock _current = Ui.Body("", Ui.Muted);
-    bool _started;
-    readonly Options? _options;
-    readonly SavedTrailers? _testTrailers;
-    TrailerBackdrop? _backdrop;
-    bool _backdropTried;
-
-    public ProgressScreen() { }
-
-    /// <summary>Tests: check with these options (and trailers) instead of the settings.</summary>
-    internal ProgressScreen(Options options, SavedTrailers? trailers = null, bool run = true)
-    {
-        _options = options;
-        _testTrailers = trailers;
-        _started = !run;
-    }
-
-    internal TrailerBackdrop? Trailers => _backdrop;
-
-    protected override Control? Backdrop
-    {
-        get
-        {
-            if (!_backdropTried)
-            {
-                _backdropTried = true;
-                _backdrop = TrailerBackdrop.TryCreate(State.Settings, _testTrailers);
-            }
-            return _backdrop?.View;
-        }
-    }
-
-    protected override IEnumerable<(string, string)> Hints => new[] { ("B", "Cancel") };
-
-    protected override Control Build()
-    {
-        var s = new StackPanel { Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
-        s.Children.Add(Ui.Title("Checking your games"));
-        s.Children.Add(_bar);
-        s.Children.Add(_count);
-        s.Children.Add(_current);
-        if (!State.Settings.Offline)
-            s.Children.Add(Ui.Small("The first check looks each game up online, a few seconds per game. Later checks reuse the answers and are much faster."));
-        s.Children.Add(new Tile("Cancel", null, () => Shell.Pop()) { HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220, Margin = new Thickness(0, 10, 0, 0) });
-        return s;
-    }
-
-    public override void Shown()
-    {
-        if (_started) return;
-        _started = true;
-        _ = RunAsync();
-    }
-
-    public override void Closed()
-    {
-        _cts.Cancel();
-        _backdrop?.Dispose();
-    }
-
-    internal void ShowGame(int i, int total, GameEntry g)
-    {
-        _bar.Value = (double)i / total;
-        _count.Text = i < total ? $"Game {i + 1} of {total}" : $"Checked {total} games";
-        if (i >= total) return;
-        _current.Text = $"{Labels.StoreName(g.Store)}: {g.Name}";
-        _backdrop?.OnGame(g);
-    }
-
-    async Task RunAsync()
-    {
-        var ct = _cts.Token;
-        var st = State;
-        try
-        {
-            var o = _options ?? st.Settings.ToOptions();
-            var found = await Task.Run(() => Checker.FindInstalled(o), ct);
-            var notes = found.Notes.Where(n => n.IsWarning || !n.Text.Contains(" installed games")).ToList();
-            var games = found.Games;
-
-            if (o.Stores.Contains(Store.Steam) && !o.InstalledOnly && !o.Offline)
-            {
-                if (st.Steam == null) await st.ConnectSavedAsync();
-                if (st.Steam is { } conn)
-                {
-                    _count.Text = "Getting your Steam library...";
-                    try
-                    {
-                        var owned = await SteamConnector.OwnedGamesAsync(st.Online, conn);
-                        st.OwnedCount = owned.Count;
-                        games = Checker.MergeOwned(games, owned);
-                    }
-                    catch (Exception e)
-                    {
-                        if (e is SteamRefusedException) st.Steam = null;
-                        notes.Add(new Note($"Couldn't get your Steam library ({e.Message}): only installed Steam games were checked.", true));
-                    }
-                }
-                else notes.Add(new Note("Not connected to Steam: only installed Steam games were checked. Connect on the home screen to include the rest."));
-            }
-            ct.ThrowIfCancellationRequested();
-
-            if (games.Count == 0)
-            {
-                Shell.Replace(new MessageScreen("No games found",
-                    string.Join("\n", found.Notes.Select(n => n.Text)), "OK", () => Shell.Pop()));
-                return;
-            }
-
-            var total = games.Count;
-            await Checker.CheckAsync(games, o.Offline, st.Online, st.Cache, (i, g) => Dispatcher.UIThread.Post(() => ShowGame(i, total, g)), ct);
-
-            var sorted = Checker.Sorted(games);
-            string? csv = o.OutFile ?? Checker.DefaultCsvPath();
-            try { Output.WriteCsv(csv, sorted); }
-            catch (Exception) { csv = null; }
-            st.Last = new Results(sorted, notes, csv, DateTime.Now);
-            if (!ct.IsCancellationRequested) Shell.Replace(new ResultsScreen());
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception e)
-        {
-            if (!ct.IsCancellationRequested)
-                Shell.Replace(new MessageScreen("Something went wrong", e.Message, "OK", () => Shell.Pop()));
-        }
-    }
-}
 
 public sealed class ResultsScreen : Screen
 {
@@ -722,7 +631,7 @@ public sealed class ResultsScreen : Screen
         Shell.FocusLater(this, FirstRowKey());
     }
 
-    void CheckAgain() => Shell.Replace(new ProgressScreen());
+    void CheckAgain() => Shell.Push(new StoresScreen());
 
     public override bool Handle(Cmd c)
     {

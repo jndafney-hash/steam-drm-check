@@ -85,38 +85,40 @@ public static class Checker
         for (int i = 0; i < games.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var g = games[i];
-            progress?.Invoke(i, g);
-
-            if (g.Installed && g.Folder != null)
-            {
-                var (v, ev) = await Task.Run(() => FileChecker.Check(g.Store, g.Folder), ct);
-                g.Verdict = v;
-                g.Evidence = ev;
-            }
-            else
-            {
-                g.Verdict = Verdict.Unknown;
-                g.Evidence = g.Folder != null ? "game folder not found (not fully installed?)" : "not installed";
-            }
-
-            if (!offline)
-            {
-                var wiki = g.Store == Store.Steam
-                    ? await online.WikiForSteamAsync(g.Id)
-                    : await online.WikiForTitleAsync(g.Store, g.Name);
-                g.WikiDrm = wiki.ToString();
-                g.Verdict = Wiki.Combine(g.Verdict, wiki.Drm);
-                if (g.Store == Store.Steam)
-                {
-                    g.StoreDrm = await online.SteamStoreDrmAsync(g.Id);
-                    g.Verdict = Wiki.WithStoreNotice(g.Verdict, g.StoreDrm);
-                }
-                if (i % 20 == 19) cache.Save();
-            }
+            progress?.Invoke(i, games[i]);
+            await CheckOneAsync(games[i], offline, online, ct);
+            if (!offline && i % 20 == 19) cache.Save();
         }
         progress?.Invoke(games.Count, games.Count > 0 ? games[^1] : null!);
         cache.Save();
+    }
+
+    /// <summary>Checks one game and fills in its verdict and evidence.</summary>
+    public static async Task CheckOneAsync(GameEntry g, bool offline, Online online, CancellationToken ct = default)
+    {
+        if (g.Installed && g.Folder != null)
+        {
+            var (v, ev) = await Task.Run(() => FileChecker.Check(g.Store, g.Folder), ct);
+            g.Verdict = v;
+            g.Evidence = ev;
+        }
+        else
+        {
+            g.Verdict = Verdict.Unknown;
+            g.Evidence = g.Folder != null ? "game folder not found (not fully installed?)" : "not installed";
+        }
+
+        if (offline) return;
+        var wiki = g.Store == Store.Steam
+            ? await online.WikiForSteamAsync(g.Id)
+            : await online.WikiForTitleAsync(g.Store, g.Name);
+        g.WikiDrm = wiki.ToString();
+        g.Verdict = Wiki.Combine(g.Verdict, wiki.Drm);
+        if (g.Store == Store.Steam)
+        {
+            g.StoreDrm = await online.SteamStoreDrmAsync(g.Id);
+            g.Verdict = Wiki.WithStoreNotice(g.Verdict, g.StoreDrm);
+        }
     }
 
     public static List<GameEntry> Sorted(IEnumerable<GameEntry> games) =>

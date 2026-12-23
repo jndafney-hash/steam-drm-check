@@ -19,7 +19,9 @@ public class GuiTests
 {
     static (Shell shell, AppState state) Start(Screen first, Action<AppState>? setup = null)
     {
-        var state = new AppState(new Settings()) { NoUpdate = true };
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "drmtest_" + Guid.NewGuid().ToString("N"));
+        var state = new AppState(new Settings { Trailers = false }, dir) { NoUpdate = true };
+        state.Scans.CsvPath = System.IO.Path.Combine(dir, "out.csv");
         state.StartupDone = true;
         setup?.Invoke(state);
         var shell = new Shell(state);
@@ -70,11 +72,11 @@ public class GuiTests
     public void Home_ControllerMovesFocusAndBackRestoresIt()
     {
         var (shell, _) = Start(new HomeScreen());
-        Assert.Equal("Check my games", Focused(shell));
+        Assert.Equal("check", Focused(shell));
         Press(shell, Cmd.Down);
         Assert.Equal("Connect to Steam", Focused(shell));
         Press(shell, Cmd.Up, Cmd.Up); // stays on the first tile
-        Assert.Equal("Check my games", Focused(shell));
+        Assert.Equal("check", Focused(shell));
         Press(shell, Cmd.Down, Cmd.Accept);
         Assert.IsType<ConnectScreen>(shell.Current);
         Press(shell, Cmd.Back);
@@ -137,31 +139,151 @@ public class GuiTests
         Assert.True(state.Settings.Epic);
     }
 
-    [AvaloniaFact]
-    public async Task Progress_ChecksAFakeLibraryAndShowsResults()
+    static Options AmazonLibrary(TempDir t, int games = 2)
     {
-        using var t = new TempDir();
-        t.Pe("Library/Free Game/game.exe", ".text");
-        t.File("Library/Free Game/fuel.json", "{}");
-        t.Pe("Library/Locked Game/game.exe", ".text", ".bind");
-        t.File("Library/Locked Game/fuel.json", "{}");
-        var o = new Options { Offline = true, OutFile = System.IO.Path.Combine(t.Path, "out.csv") };
-        o.Stores.Clear();
-        o.Stores.Add(Store.Amazon);
-        o.AmazonLibraries.Add(System.IO.Path.Combine(t.Path, "Library"));
-
-        var (shell, state) = Start(new HomeScreen());
-        shell.Push(new ProgressScreen(o));
-        for (int i = 0; i < 100 && shell.Current is ProgressScreen; i++)
+        for (int i = 0; i < games; i++)
         {
-            await Task.Delay(50);
+            var name = i == 1 ? "Locked Game" : $"Free Game {i}";
+            if (i == 1) t.Pe($"Library/{name}/game.exe", ".text", ".bind");
+            else t.Pe($"Library/{name}/game.exe", ".text");
+            t.File($"Library/{name}/fuel.json", "{}");
+        }
+        var o = new Options { Offline = true };
+        o.AmazonLibraries.Add(System.IO.Path.Combine(t.Path, "Library"));
+        return o;
+    }
+
+    static async Task Until(Func<bool> done, int ms = 5000)
+    {
+        for (int i = 0; i < ms / 25 && !done(); i++)
+        {
+            await Task.Delay(25);
             Settle();
         }
-        Assert.IsType<ResultsScreen>(shell.Current);
+        Assert.True(done());
+    }
+
+    [AvaloniaFact]
+    public async Task Scan_ChecksAFakeLibraryAndShowsResults()
+    {
+        using var t = new TempDir();
+        var (shell, state) = Start(new HomeScreen());
+        state.Scans.Start(Store.Amazon, AmazonLibrary(t));
+        shell.Push(new ScanScreen(Store.Amazon));
+        await Until(() => shell.Current is ResultsScreen);
         Assert.Equal(2, state.Last!.Games.Count);
         Assert.Equal(Verdict.ProbablyDrmFree, state.Last.Games[0].Verdict);
         Assert.Equal(Verdict.Locked, state.Last.Games[1].Verdict);
-        Assert.True(File.Exists(o.OutFile));
+        Assert.True(File.Exists(state.Scans.CsvPath));
+        Assert.Null(state.Scans.Get(Store.Amazon));
+    }
+
+    [AvaloniaFact]
+    public async Task Scan_BGoesHomeAndTheCheckKeepsRunning()
+    {
+        using var t = new TempDir();
+        var (shell, state) = Start(new HomeScreen());
+        var scan = state.Scans.Start(Store.Amazon, AmazonLibrary(t, 4));
+        scan.Pause(); // hold it so it can't finish before we look
+        shell.Push(new ScanScreen(Store.Amazon));
+        await Until(() => scan.Status == ScanStatus.Paused && scan.Total == 4);
+        Press(shell, Cmd.Back);
+        Assert.IsType<HomeScreen>(shell.Current);
+        Assert.Same(scan, state.Scans.Get(Store.Amazon));
+        await Until(() => Shell.Tiles(shell.Current).Any(x => x.Key == "scan:Amazon"));
+
+        scan.Resume();
+        await Until(() => state.Scans.Get(Store.Amazon) == null && state.Last != null);
+        Assert.Equal(4, state.Last!.Games.Count);
+    }
+
+    [AvaloniaFact]
+    public void Scan_PauseResumeWithY_AndCancelOnlyAfterConfirming()
+    {
+        var (shell, state) = Start(new HomeScreen());
+        var scan = new Scan(Store.Amazon); // not running: only its status changes
+        scan.SetGames(new List<GameEntry> { new() { Store = Store.Amazon, Id = "1", Name = "One" } }, Array.Empty<Note>());
+        scan.Pause();
+        state.Scans.AddActive(scan);
+        shell.Push(new ScanScreen(Store.Amazon));
+
+        Press(shell, Cmd.Y);
+        Assert.NotEqual(ScanStatus.Paused, scan.Status);
+        Press(shell, Cmd.Y);
+        Assert.Equal(ScanStatus.Paused, scan.Status);
+
+        // Menu → Cancel → the confirmation focuses "No"; A keeps the check.
+        Press(shell, Cmd.Menu);
+        Assert.IsType<SideMenuScreen>(shell.Current);
+        Assert.Equal("pause", Focused(shell));
+        Assert.Contains(Shell.Tiles(shell.Current), x => x.Key == "pause" && x.IsFocused);
+        shell.FocusTile(shell.Current, "cancel");
+        Press(shell, Cmd.Accept);
+        Assert.IsType<AskScreen>(shell.Current);
+        Assert.Equal("no", Focused(shell));
+        Press(shell, Cmd.Accept);
+        Assert.Same(scan, state.Scans.Get(Store.Amazon));
+
+        // B closes the menu, back to the check.
+        Press(shell, Cmd.Back);
+        Assert.IsType<ScanScreen>(shell.Current);
+
+        // Now really cancel.
+        Press(shell, Cmd.Menu);
+        shell.FocusTile(shell.Current, "cancel");
+        Press(shell, Cmd.Accept);
+        shell.FocusTile(shell.Current, "yes");
+        Press(shell, Cmd.Accept);
+        Assert.Null(state.Scans.Get(Store.Amazon));
+        Assert.IsType<HomeScreen>(shell.Current);
+    }
+
+    [AvaloniaFact]
+    public async Task Scan_SavedAndCarriesOnAfterRestart()
+    {
+        using var t = new TempDir();
+        var dir = System.IO.Path.Combine(t.Path, "checks");
+        var o = AmazonLibrary(t, 3);
+
+        var first = new AppState(new Settings(), dir);
+        var scan = first.Scans.Start(Store.Amazon, o);
+        scan.Pause();
+        await Until(() => scan.Total == 3);
+        scan.Next = 1; // as if one game was checked before quitting
+        scan.Games[0].Verdict = Verdict.DrmFree;
+        scan.Save(force: true);
+        first.Scans.Cancel(Store.Steam);
+
+        var again = new AppState(new Settings(), dir);
+        again.Scans.CsvPath = System.IO.Path.Combine(t.Path, "out.csv");
+        again.Scans.LoadSaved();
+        var loaded = again.Scans.Get(Store.Amazon)!;
+        Assert.Equal(ScanStatus.Paused, loaded.Status);
+        Assert.Equal(1, loaded.Next);
+        loaded.Resume();
+        await Until(() => again.Scans.Get(Store.Amazon) == null);
+        var done = again.Scans.LastDone(Store.Amazon)!;
+        Assert.Equal(Verdict.DrmFree, done.Games[0].Verdict); // kept, not checked again
+        Assert.Equal(Verdict.Locked, done.Games[1].Verdict);
+
+        // Results survive a restart too.
+        var third = new AppState(new Settings(), dir);
+        third.Scans.LoadSaved();
+        Assert.Equal(3, third.Last!.Games.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task Scan_TwoStoresAtOnce()
+    {
+        using var t = new TempDir();
+        t.File("Epic/Manifests/a.item", """{"AppName":"Fn","DisplayName":"Epic One","InstallLocation":"EPICDIR","CatalogNamespace":"ns","CatalogItemId":"c","bIsIncompleteInstall":false,"AppCategories":["public","games"]}""".Replace("EPICDIR", System.IO.Path.Combine(t.Path, "EpicGame").Replace("\\", "\\\\")));
+        t.Pe("EpicGame/game.exe", ".text");
+        var (shell, state) = Start(new HomeScreen());
+        var epic = new Options { Offline = true, EpicManifests = System.IO.Path.Combine(t.Path, "Epic", "Manifests") };
+        state.Scans.Start(Store.Amazon, AmazonLibrary(t, 2));
+        state.Scans.Start(Store.Epic, epic);
+        await Until(() => state.Scans.LastDone(Store.Amazon) != null && state.Scans.LastDone(Store.Epic) != null);
+        Assert.Equal(3, state.Last!.Games.Count);
     }
 
     /// <summary>Writes PNGs of every screen when SCREENSHOT_DIR is set (for checking the look).</summary>
@@ -199,7 +321,7 @@ public class GuiTests
         shell.Push(new SettingsScreen()); Shot("8-settings");
         shell.Replace(new UpdateScreen(state.Update!)); Shot("9-update");
 
-        // Progress with a TrailerSaver trailer behind it (needs ffmpeg + libmpv here).
+        // A check with a TrailerSaver trailer behind it (needs ffmpeg + libmpv here).
         var ts = Path.Combine(dir, "trailersaver");
         Directory.CreateDirectory(Path.Combine(ts, "offline_trailers", "t1"));
         var clip = Path.Combine(ts, "offline_trailers", "t1", "video.mp4");
@@ -212,12 +334,29 @@ public class GuiTests
         File.WriteAllText(Path.Combine(ts, "offline_trailers", "index.json"),
             "[{\"key\":\"steam:105600\",\"title\":\"Terraria\",\"folder\":\"t1\",\"entry\":\"video.mp4\"}]");
         shell.Home();
-        var progress = new ProgressScreen(new Options(), SavedTrailers.Load(ts), run: false);
-        shell.Push(progress);
-        Settle();
-        progress.ShowGame(41, 310, new GameEntry { Store = Store.Steam, Id = "105600", Name = "Terraria" });
+        state.Settings.Trailers = true;
+        var scan = new Scan(Store.Steam);
+        scan.SetGames(Enumerable.Range(0, 310).Select(i => new GameEntry { Store = Store.Steam, Id = i == 41 ? "105600" : i.ToString(), Name = i == 41 ? "Terraria" : $"Game {i}" }).ToList(), Array.Empty<Note>());
+        scan.Next = 41;
+        state.Scans.AddActive(scan);
+        var epicScan = new Scan(Store.Epic);
+        epicScan.SetGames(new List<GameEntry> { new() { Store = Store.Epic, Id = "e", Name = "Epic One" }, new() { Store = Store.Epic, Id = "f", Name = "Epic Two" } }, Array.Empty<Note>());
+        epicScan.Next = 1;
+        epicScan.Pause();
+        state.Scans.AddActive(epicScan);
+        shell.Push(new ScanScreen(Store.Steam, SavedTrailers.Load(ts)));
         for (int i = 0; i < 40; i++) { Thread.Sleep(50); Settle(); }
-        Shot("10-progress-trailer");
+        Shot("10-check-trailer");
+        shell.Command(Cmd.Menu);
+        for (int i = 0; i < 5; i++) { Thread.Sleep(30); Settle(); }
+        Shot("11-side-menu");
+        shell.FocusTile(shell.Current, "cancel");
+        shell.Command(Cmd.Accept);
+        Shot("12-cancel-confirm");
+        shell.Home();
+        Shot("13-home-checks");
+        shell.Push(new StoresScreen());
+        Shot("14-stores");
         shell.Home();
     }
 }

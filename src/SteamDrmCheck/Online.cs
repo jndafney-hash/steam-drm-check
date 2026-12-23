@@ -10,6 +10,8 @@ public sealed class Online
     readonly HttpClient _http;
     readonly Cache _cache;
     int _wikiFailures, _storeFailures;
+    // Several checks can run at once: they share these, so the sites see one polite client.
+    readonly SemaphoreSlim _wikiGate = new(1, 1), _storeGate = new(1, 1);
 
     public Online(HttpClient http, Cache cache)
     {
@@ -60,6 +62,17 @@ public sealed class Online
         var key = "store:" + appId;
         if (_cache.TryGet(key, out var cached)) return cached;
         if (_storeFailures >= 5) return "";
+        await _storeGate.WaitAsync();
+        try
+        {
+            if (_cache.TryGet(key, out cached)) return cached;
+            return await StoreFetchAsync(appId, key);
+        }
+        finally { _storeGate.Release(); }
+    }
+
+    async Task<string> StoreFetchAsync(string appId, string key)
+    {
         try
         {
             var json = await _http.GetStringAsync($"https://store.steampowered.com/api/appdetails?appids={appId}");
@@ -145,9 +158,14 @@ public sealed class Online
 
     async Task<string> WikiGetAsync(string url)
     {
-        var s = await _http.GetStringAsync(url);
-        await Task.Delay(700); // be gentle with a community wiki
-        return s;
+        await _wikiGate.WaitAsync();
+        try
+        {
+            var s = await _http.GetStringAsync(url);
+            await Task.Delay(700); // be gentle with a community wiki
+            return s;
+        }
+        finally { _wikiGate.Release(); }
     }
 }
 

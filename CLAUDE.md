@@ -23,6 +23,13 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   Layout is a 1280×800 stage in a Viewbox. Controller = XInput P/Invoke
   (`GamepadInput`); buttons held at start are ignored. New screens: subclass
   `Screen`, add a `GuiTests` case driving it with `Cmd`s and a screenshot.
+- **Checks (`Scan`, `Gui/ScanManager`)**: one per store, any number at once,
+  run on the UI thread (file checks on the pool), independent of screens.
+  Saved to `%LOCALAPPDATA%\SteamDrmCheck\checks\<store>.json` every 2 s and
+  resumed at start; finished = `<store>.done.json` (the store's results).
+  `Online` serialises wiki/store requests across checks (rate limits).
+  On a check screen B = home (never stops it), Y = pause, Menu = side menu;
+  cancelling only from the side menu, confirmation focused on "No".
 - **Trailers while checking**: `SavedTrailers` reads TrailerSaver's saved trailers
   read-only (`%APPDATA%\com.trailersaver\TrailerSaver\offline_trailers\index.json`,
   keys `steam:<id>` / `epic:` / `amazon:`, skips `.m3u8` and the `flutter.hidden.v1`

@@ -223,6 +223,8 @@ internal sealed unsafe class MpvPlayer : IDisposable
 
     public void Play(string path) => Cmd("loadfile", path, "replace");
 
+    public void SetPaused(bool paused) => Cmd("set", "pause", paused ? "yes" : "no");
+
     public void Stop()
     {
         Cmd("stop");
