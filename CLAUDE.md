@@ -45,7 +45,8 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   embedded as a resource. Local builds without it: no trailers.
   `REQUIRE_MPV=1 dotnet test` fails instead of skipping the player test
   (needs libmpv2 + ffmpeg on Linux).
-- Icon: `Assets/app.ico` (exe + window).
+- Official logo: open padlock with a D-pad, orange→pink. `Assets/app.ico` (exe +
+  window), `Assets/logo.png` (home screen), `logo.png` (README). Don't replace it.
 - The exe is `WinExe` (no console window); text mode opens one (`WinConsole`).
   The updater restarts the full-screen app with `--gui --no-update`.
 - **Read-only**: never write to launcher or game folders.

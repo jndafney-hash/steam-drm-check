@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" width="160" alt="Steam DRM Check logo: an open padlock with a D-pad"></p>
+
 # Steam DRM Check
 
 A Windows program that lists your **Steam, Epic, GOG and Amazon** games and works

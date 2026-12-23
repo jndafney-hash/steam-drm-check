@@ -67,9 +67,12 @@ public sealed class HomeScreen : Screen
         tiles.Children.Add(new Tile("Settings", "Stores, offline mode, saved login, updates.", () => Shell.Push(new SettingsScreen())));
         tiles.Children.Add(new Tile("Quit", null, Quit) { Key = "quit" });
 
-        var head = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 0, 26) };
-        head.Children.Add(Ui.Title("Steam DRM Check"));
-        head.Children.Add(Ui.Body("Which of your games can you keep and play without the launcher?", Ui.Muted));
+        var words = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Ui.Title("Steam DRM Check"));
+        words.Children.Add(Ui.Body("Which of your games can you keep and play without the launcher?", Ui.Muted));
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 22, Margin = new Thickness(0, 0, 0, 26) };
+        if (Ui.Logo(84) is { } logo) head.Children.Add(logo);
+        head.Children.Add(words);
 
         var root = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);

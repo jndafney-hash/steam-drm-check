@@ -63,6 +63,24 @@ public static class Ui
         Child = new TextBlock { Text = text, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
     };
 
+    static Avalonia.Media.Imaging.Bitmap? _logo;
+
+    /// <summary>The app logo (open padlock with a D-pad).</summary>
+    public static Image? Logo(double size)
+    {
+        try
+        {
+            if (_logo == null)
+            {
+                using var s = typeof(Ui).Assembly.GetManifestResourceStream("logo.png");
+                if (s == null) return null;
+                _logo = new Avalonia.Media.Imaging.Bitmap(s);
+            }
+            return new Image { Source = _logo, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>Platform colours: Steam blue, Epic red, GOG purple, Amazon orange.</summary>
     public static IBrush StoreBrush(Store s) => s switch
     {

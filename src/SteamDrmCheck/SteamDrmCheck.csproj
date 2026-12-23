@@ -46,5 +46,6 @@
     <!-- libmpv for trailers: CI downloads it (the build TrailerSaver uses) into native/. Without it, no trailers. -->
     <EmbeddedResource Include="native/libmpv-2.dll.gz" LogicalName="libmpv-2.dll.gz" Condition="Exists('native/libmpv-2.dll.gz')" />
     <EmbeddedResource Include="Assets/app.ico" LogicalName="app.ico" />
+    <EmbeddedResource Include="Assets/logo.png" LogicalName="logo.png" />
   </ItemGroup>
 </Project>
