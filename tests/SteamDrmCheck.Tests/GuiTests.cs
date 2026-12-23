@@ -249,8 +249,12 @@ public class GuiTests
         var scan = first.Scans.Start(Store.Amazon, o);
         scan.Pause();
         await Until(() => scan.Total == 3);
-        scan.Next = 1; // as if one game was checked before quitting
-        scan.Games[0].Verdict = Verdict.DrmFree;
+        // As if one game (put first) was checked before quitting.
+        var firstGame = scan.Games.Single(g => g.Name == "Free Game 0");
+        scan.Games.Remove(firstGame);
+        scan.Games.Insert(0, firstGame);
+        scan.Next = 1;
+        firstGame.Verdict = Verdict.DrmFree;
         scan.Save(force: true);
         first.Scans.Cancel(Store.Steam);
 
@@ -263,8 +267,9 @@ public class GuiTests
         loaded.Resume();
         await Until(() => again.Scans.Get(Store.Amazon) == null);
         var done = again.Scans.LastDone(Store.Amazon)!;
-        Assert.Equal(Verdict.DrmFree, done.Games[0].Verdict); // kept, not checked again
-        Assert.Equal(Verdict.Locked, done.Games[1].Verdict);
+        Assert.Equal(Verdict.DrmFree, done.Games.Single(g => g.Name == "Free Game 0").Verdict); // kept, not checked again
+        Assert.Equal(Verdict.Locked, done.Games.Single(g => g.Name == "Locked Game").Verdict);
+        Assert.Equal(Verdict.ProbablyDrmFree, done.Games.Single(g => g.Name == "Free Game 2").Verdict);
 
         // Results survive a restart too.
         var third = new AppState(new Settings(), dir);
