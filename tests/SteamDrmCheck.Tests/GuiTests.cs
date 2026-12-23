@@ -57,6 +57,7 @@ public class GuiTests
             G(Store.Steam, "105600", "Terraria", Verdict.DrmFree, true, "uses steam_api.dll", "DRM-free (DRM-free when launched from its installation folder.)"),
             G(Store.Epic, "Cool", "Cool Epic Game", Verdict.ProbablyDrmFree, true, "no Epic DRM found in the files"),
             G(Store.Amazon, "Free", "Free Amazon Game", Verdict.ProbablyDrmFree, true, "no Amazon DRM found in the files"),
+            G(Store.Gog, "1207664643", "The Witcher", Verdict.DrmFree, true, "uses Galaxy64.dll", "DRM-free"),
             G(Store.Epic, "Eos", "Online Shooter", Verdict.MaybeNeedsLauncher, true, "uses EOSSDK-Win64-Shipping.dll"),
             G(Store.Steam, "200", "Indie Platformer", Verdict.ProbablyNeedsLauncher, true, "uses steam_api64.dll"),
             G(Store.Amazon, "Prime", "Prime Gaming Title", Verdict.ProbablyNeedsLauncher, true, "uses FuelSDK_x64.dll (Amazon's ownership check)"),
@@ -291,6 +292,49 @@ public class GuiTests
         Assert.Equal(3, state.Last!.Games.Count);
     }
 
+    [AvaloniaFact]
+    public async Task Backup_PickByPlatformAndCopy()
+    {
+        using var t = new TempDir();
+        GameEntry G(Store st, string name, Verdict v)
+        {
+            t.Pe($"games/{name}/game.exe", ".text");
+            return new() { Store = st, Id = name, Name = name, Verdict = v, Installed = true, Folder = System.IO.Path.Combine(t.Path, "games", name) };
+        }
+        var games = new List<GameEntry>
+        {
+            G(Store.Steam, "Free Steam", Verdict.DrmFree), G(Store.Steam, "Locked Steam", Verdict.Locked),
+            G(Store.Gog, "Free Gog", Verdict.ProbablyDrmFree), G(Store.Epic, "Maybe Epic", Verdict.MaybeNeedsLauncher),
+        };
+        var target = System.IO.Path.Combine(t.Path, "Drive");
+        var (shell, state) = Start(new HomeScreen(), st =>
+        {
+            st.Last = new Results(games, new(), null, DateTime.Now);
+            st.Settings.BackupTarget = target;
+        });
+        shell.Push(new BackupScreen());
+        Settle();
+        var rows = Shell.Tiles(shell.Current).Where(x => x.Key.StartsWith("game:")).Select(x => x.Key).ToList();
+        Assert.Equal(3, rows.Count); // the Locked game can't be a playable backup
+        Assert.DoesNotContain("game:Steam:Locked Steam", rows);
+
+        Press(shell, Cmd.NextTab); // Steam only
+        Assert.Equal(new[] { "game:Steam:Free Steam" }, Shell.Tiles(shell.Current).Where(x => x.Key.StartsWith("game:")).Select(x => x.Key));
+        Press(shell, Cmd.NextTab, Cmd.NextTab); // Epic → GOG
+        Press(shell, Cmd.Y); // pick all shown (the GOG game)
+        Press(shell, Cmd.PrevTab, Cmd.PrevTab, Cmd.PrevTab); // back to All
+        shell.FocusTile(shell.Current, "game:Steam:Free Steam");
+        Press(shell, Cmd.Accept); // pick one by hand
+        Press(shell, Cmd.Menu); // back up
+        Assert.IsType<BackupProgressScreen>(shell.Current);
+        await Until(() => state.Backup is { Finished: true });
+        Settle();
+        Assert.Equal(2, state.Backup!.Done.Count);
+        Assert.True(File.Exists(System.IO.Path.Combine(target, "Steam Game Backups", "Free Steam", "game.exe")));
+        Assert.True(File.Exists(System.IO.Path.Combine(target, "GOG Game Backups", "Free Gog", "game.exe")));
+        Assert.False(Directory.Exists(System.IO.Path.Combine(target, "Epic Game Backups")));
+    }
+
     /// <summary>Writes PNGs of every screen when SCREENSHOT_DIR is set (for checking the look).</summary>
     [AvaloniaFact]
     public void Screenshots()
@@ -321,6 +365,10 @@ public class GuiTests
         Shot("5-remember");
         shell.Home();
         shell.Push(new ResultsScreen()); Shot("6-results");
+        shell.Push(new BackupScreen());
+        shell.Current.Handle(Cmd.Y);
+        Shot("15-backup");
+        shell.Pop();
         shell.Push(new DetailsScreen(state.Last!.Games[3])); Shot("7-details");
         shell.Home();
         shell.Push(new SettingsScreen()); Shot("8-settings");

@@ -28,6 +28,9 @@ public sealed class AppState : IDisposable
     public Updater.Info? Update { get; set; }
     public ScanManager Scans { get; }
 
+    /// <summary>The backup copying now (or finished and not looked at yet).</summary>
+    public BackupJob? Backup { get; set; }
+
     Results? _sample;
 
     /// <summary>The latest results of every store (tests can set sample results).</summary>

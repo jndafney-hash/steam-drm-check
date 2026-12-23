@@ -30,6 +30,7 @@ public static class Wiki
     {
         Store.Steam => "Steam",
         Store.Epic => "Epic Games Store",
+        Store.Gog => "GOG(?:\\.com)?|GOG Galaxy",
         Store.Amazon => "Amazon(?: Games)?|Amazon\\.com|Prime Gaming",
         _ => "$^",
     };

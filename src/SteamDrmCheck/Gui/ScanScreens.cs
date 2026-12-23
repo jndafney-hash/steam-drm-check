@@ -12,12 +12,7 @@ public sealed class StoresScreen : Screen
     protected override Control Build()
     {
         var st = State.Settings;
-        var stores = Enum.GetValues<Store>().Where(s => s switch
-        {
-            Store.Steam => st.Steam,
-            Store.Epic => st.Epic,
-            _ => st.Amazon,
-        }).ToList();
+        var stores = Enum.GetValues<Store>().Where(st.Enabled).ToList();
 
         var s = new StackPanel { Spacing = 14 };
         s.Children.Add(Ui.Title("Check which games?"));

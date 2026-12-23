@@ -223,3 +223,89 @@ public static class AmazonSource
         return found;
     }
 }
+
+/// <summary>
+/// GOG games (GOG Galaxy or offline installers): Windows registry
+/// (SOFTWARE\WOW6432Node\GOG.com\Games\&lt;id&gt;: gameName, path) and
+/// goggame-&lt;id&gt;.info files in game folders. DLC (rootGameId differs) is skipped.
+/// </summary>
+public static class GogSource
+{
+    public static IEnumerable<string> DefaultLibraries()
+    {
+        if (!OperatingSystem.IsWindows()) yield break;
+        foreach (var p in new[] { @"C:\Program Files (x86)\GOG Galaxy\Games", @"C:\GOG Games", @"D:\GOG Games" })
+            if (Directory.Exists(p)) yield return p;
+    }
+
+    public static List<GameEntry> Installed(IEnumerable<string> libraryDirs)
+    {
+        var games = new List<GameEntry>();
+        var ids = new HashSet<string>();
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string id, string name, string folder)
+        {
+            var key = Path.TrimEndingDirectorySeparator(folder);
+            if (!ids.Add(id) || !folders.Add(key)) return;
+            games.Add(new GameEntry { Store = Store.Gog, Id = id, Name = name, Folder = key, Installed = Directory.Exists(key) });
+        }
+
+        if (OperatingSystem.IsWindows())
+            foreach (var (id, name, folder) in FromRegistry()) Add(id, name, folder);
+
+        foreach (var lib in libraryDirs)
+        {
+            if (!Directory.Exists(lib)) continue;
+            foreach (var dir in Directory.EnumerateDirectories(lib))
+                if (FromInfo(dir) is { } g) Add(g.id, g.name, dir);
+        }
+        return games;
+    }
+
+    /// <summary>The game described by a folder's goggame-*.info file, or null (none, DLC, unreadable).</summary>
+    internal static (string id, string name)? FromInfo(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "goggame-*.info"))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(f));
+                var r = doc.RootElement;
+                var id = r.TryGetProperty("gameId", out var g) ? g.ToString() : null;
+                var root = r.TryGetProperty("rootGameId", out var rg) ? rg.ToString() : id;
+                if (id == null || root != id) continue;
+                var name = r.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                return (id, string.IsNullOrWhiteSpace(name) ? Path.GetFileName(dir) : name!);
+            }
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    [SupportedOSPlatform("windows")]
+    static IEnumerable<(string id, string name, string folder)> FromRegistry()
+    {
+        var found = new List<(string, string, string)>();
+        foreach (var path in new[] { @"SOFTWARE\WOW6432Node\GOG.com\Games", @"SOFTWARE\GOG.com\Games" })
+        {
+            try
+            {
+                using var games = Registry.LocalMachine.OpenSubKey(path);
+                if (games == null) continue;
+                foreach (var sub in games.GetSubKeyNames())
+                {
+                    using var k = games.OpenSubKey(sub);
+                    if (k == null) continue;
+                    var id = (k.GetValue("gameID") ?? k.GetValue("GAMEID"))?.ToString() ?? sub;
+                    var name = (k.GetValue("gameName") ?? k.GetValue("GAMENAME")) as string;
+                    var folder = (k.GetValue("path") ?? k.GetValue("PATH")) as string;
+                    var dependsOn = k.GetValue("dependsOn") as string;
+                    if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(folder) || !string.IsNullOrEmpty(dependsOn)) continue;
+                    found.Add((id, name, folder));
+                }
+            }
+            catch (Exception) { }
+        }
+        return found;
+    }
+}

@@ -63,6 +63,24 @@ public static class Ui
         Child = new TextBlock { Text = text, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
     };
 
+    /// <summary>Platform colours: Steam blue, Epic red, GOG purple, Amazon orange.</summary>
+    public static IBrush StoreBrush(Store s) => s switch
+    {
+        Store.Steam => Brush("#1f6fd1"),
+        Store.Epic => Brush("#d32f2f"),
+        Store.Gog => Brush("#8e44c9"),
+        _ => Brush("#e8850c"),
+    };
+
+    /// <summary>Small coloured platform tag (Steam, Epic, GOG, Amazon).</summary>
+    public static Border StoreTag(Store s, double width = 96)
+    {
+        var tag = Chip(Labels.StoreName(s), StoreBrush(s), width);
+        tag.Padding = new Thickness(8, 4);
+        if (tag.Child is TextBlock t) { t.FontSize = 16; t.HorizontalAlignment = HorizontalAlignment.Center; }
+        return tag;
+    }
+
     /// <summary>Controller hints, e.g. (A) Select  (B) Back.</summary>
     public static Control HintBar(IEnumerable<(string button, string label)> hints)
     {

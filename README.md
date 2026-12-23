@@ -1,6 +1,6 @@
 # Steam DRM Check
 
-A Windows program that lists your **Steam, Epic and Amazon** games and works
+A Windows program that lists your **Steam, Epic, GOG and Amazon** games and works
 out which ones need their launcher to run (DRM) and which are DRM-free, so you
 know which games you can back up and keep playing without the store.
 
@@ -14,7 +14,7 @@ It only reads files and never changes anything. It updates itself.
 2. Start it (double-click, or add it to Winhanced / your launcher). The first
    time, Windows may say "Windows protected your PC" because the program isn't
    signed: choose **More info → Run anyway**.
-3. Choose **Check my games**, then **Steam**, **Epic**, **Amazon** or **All of
+3. Choose **Check my games**, then **Steam**, **Epic**, **GOG**, **Amazon** or **All of
    them at once**. To include Steam games you haven't installed, choose
    **Connect to Steam** first (see below).
 
@@ -93,9 +93,10 @@ it to e.g. your Documents so it can update.
 |---|---|---|
 | Steam | Installed + owned (with API key) | Steam's library folders and app manifests |
 | Epic | Installed | The Epic launcher's install manifests |
+| GOG | Installed | GOG's registry entries (Galaxy and offline installers) and `goggame-*.info` files in GOG game folders |
 | Amazon | Installed | Windows' list of installed programs, and Amazon Games library folders (`fuel.json`) |
 
-Epic and Amazon don't offer a public way to list games you own but haven't
+Epic, GOG and Amazon don't offer a public way to list games you own but haven't
 installed, so only installed ones are checked.
 
 ## How it decides
@@ -105,27 +106,59 @@ installed, so only installed ones are checked.
 | Found | Verdict |
 |---|---|
 | An `.exe` wrapped in Steam's DRM (a `.bind` section) | **Locked**: won't run without Steam |
-| Steam: `steam_api.dll` / `steam_api64.dll` | **Probably needs Steam** (some still run without it) |
-| Amazon: `FuelSDK*.dll` (Amazon's ownership check) | **Probably needs Amazon** |
-| Epic: `EOSSDK-Win64-Shipping.dll` (Epic Online Services) | **Maybe needs Epic**: some games use it to check ownership, many only for online features |
+| Steam: `steam_api.dll` / `steam_api64.dll` | **Probably needs platform** (some still run without it) |
+| Amazon: `FuelSDK*.dll` (Amazon's ownership check) | **Probably needs platform** |
+| Epic: `EOSSDK-Win64-Shipping.dll` (Epic Online Services) | **Maybe needs platform**: some games use it to check ownership, many only for online features |
+| GOG: `Galaxy.dll` / `Galaxy64.dll` (GOG Galaxy SDK) | **Maybe needs platform**: almost always only achievements or online play |
 | None of these | **Probably DRM-free** |
 
 **From [PCGamingWiki](https://www.pcgamingwiki.com)** (any game): people
 record whether each store's copy runs without its launcher. Its answer
-(**DRM-free** / **Needs Steam/Epic/Amazon**) replaces the guess from the files,
-except for **Locked**. Steam games are found by app ID, Epic and Amazon games
+(**DRM-free** / **Needs platform**) replaces the guess from the files,
+except for **Locked**. Steam games are found by app ID, Epic, GOG and Amazon games
 by title.
 
 **From the Steam store**: third-party DRM it lists (e.g. Denuvo) means the game
-**Needs Steam**. Required publisher accounts (e.g. Rockstar) are shown but
+**Needs platform**. Required publisher accounts (e.g. Rockstar) are shown but
 don't change the verdict.
 
 Games with no files to check and no wiki entry are **Unknown**.
 The only sure test is closing the launcher and starting the game's `.exe` yourself.
 
+## Verdicts and platform tags
+
+Every game gets one verdict (DRM-free, Probably DRM-free, Maybe needs platform,
+Probably needs platform, Needs platform, Locked, Unknown) and a coloured tag for
+where it comes from: **Steam** blue, **Epic** red, **GOG** purple, **Amazon**
+orange. On the results screen, X (or the Platform tile) shows one platform only.
+
+## Playable backups
+
+**Back up games** (home or results screen) lists the installed games that can
+run without their platform (DRM-free, Probably DRM-free, Maybe needs platform):
+- Pick games with A, or **Pick all shown** (Y); LB/RB show one platform only.
+- **Where** (X): a USB or second drive, a cloud folder (OneDrive, Google Drive,
+  Dropbox, iCloud), or any folder by mouse/touch. Remembered for next time.
+- **Back up** (Menu ☰ or the tile). B goes home and copying keeps going.
+
+Each platform gets its own folder on the drive:
+
+```
+E:\Steam Game Backups\Terraria\
+E:\GOG Game Backups\The Witcher\
+E:\Epic Game Backups\...
+```
+
+Every game folder gets an `About this backup.txt` (which .exe to start, the
+check result). Steam backups also keep the game's `.acf` file in
+`_Steam restore` so Steam can take the game back without downloading it.
+Backing up again only copies files that changed; an interrupted backup picks up
+where it stopped. Test each backup once: close the platform and start the game
+from the backup folder.
+
 ## Settings
 
-Steam / Epic / Amazon on or off, **Installed games only**, **Offline** (file
+Steam / Epic / GOG / Amazon on or off, **Installed games only**, **Offline** (file
 checks only, no internet), **Trailers while checking**, **Forget saved Steam login**, **Check for updates**.
 Kept in `%LOCALAPPDATA%\SteamDrmCheck\settings.json`.
 
@@ -141,6 +174,7 @@ Run it with any option to get text output in a console window instead:
 | `--steam-id <id>` | SteamID64 to check (default: the last account logged in) |
 | `--steam-path <folder>` | Steam folder, if it isn't found automatically |
 | `--epic-manifests <folder>` | Epic launcher's Manifests folder, if not the default |
+| `--gog-library <folder>` | A folder of GOG games (repeatable) |
 | `--amazon-library <folder>` | An Amazon Games library folder (repeatable) |
 | `--stores steam,epic,amazon` | Only check these stores |
 | `--installed-only` | Skip Steam games that aren't installed |
@@ -180,7 +214,7 @@ Pushing to `main` builds and publishes the release automatically
 ## Status
 
 Unit- and UI-tested (screens driven by simulated controller input, rendered
-headless), and run against simulated Steam, Epic and Amazon libraries.
+headless), and run against simulated Steam, Epic, GOG and Amazon libraries.
 Controller input (XInput), touch and the self-update swap haven't been tried
 on a real Windows handheld yet, and the PCGamingWiki lookups and
 Amazon/Epic detection details (store names on the wiki, `FuelSDK`, registry

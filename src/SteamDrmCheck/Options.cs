@@ -4,11 +4,12 @@ public sealed class Options
 {
     public string? SteamPath, SteamId, ApiKey, OutFile, EpicManifests, Login;
     public List<string> AmazonLibraries = new();
-    public HashSet<Store> Stores = new() { Store.Steam, Store.Epic, Store.Amazon };
+    public List<string> GogLibraries = new();
+    public HashSet<Store> Stores = new() { Store.Steam, Store.Epic, Store.Gog, Store.Amazon };
     public bool InstalledOnly, Offline, NoUpdate, NoPause, Help, Forget;
 
     public const string Usage = """
-        SteamDrmCheck - which of your Steam, Epic and Amazon games need their launcher to run?
+        SteamDrmCheck - which of your Steam, Epic, GOG and Amazon games need their launcher to run?
 
         Usage: SteamDrmCheck.exe              full-screen app (controller, touch, mouse)
                SteamDrmCheck.exe [options]    text mode in a console window
@@ -20,6 +21,7 @@ public sealed class Options
           --steam-id <id>          SteamID64 to check (default: the last account logged in)
           --steam-path <folder>    Steam folder, if it isn't found automatically
           --epic-manifests <dir>   Epic launcher's Manifests folder, if not the default
+          --gog-library <dir>      A folder of GOG games (repeatable)
           --amazon-library <dir>   An Amazon Games library folder (repeatable)
           --stores steam,epic,amazon   Only check these stores
           --installed-only         Skip Steam games that aren't installed
@@ -72,6 +74,7 @@ public sealed class Options
                 case "steampath": o.SteamPath = Value(); break;
                 case "epicmanifests": o.EpicManifests = Value(); break;
                 case "amazonlibrary": o.AmazonLibraries.Add(Value()); break;
+                case "goglibrary": o.GogLibraries.Add(Value()); break;
                 case "out": case "outfile": o.OutFile = Value(); break;
                 case "stores":
                     o.Stores.Clear();
@@ -80,8 +83,9 @@ public sealed class Options
                         {
                             "steam" => Store.Steam,
                             "epic" => Store.Epic,
+                            "gog" => Store.Gog,
                             "amazon" => Store.Amazon,
-                            _ => throw new ArgumentException($"unknown store '{s}' (use steam, epic, amazon)"),
+                            _ => throw new ArgumentException($"unknown store '{s}' (use steam, epic, gog, amazon)"),
                         });
                     break;
                 case "installedonly": o.InstalledOnly = true; break;

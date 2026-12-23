@@ -49,7 +49,7 @@ public sealed class SavedTrailers
                 if (key == null || sub == null || entry == null || hidden.Contains(key)) continue;
                 var colon = key.IndexOf(':');
                 if (colon <= 0) continue;
-                Store? store = key[..colon] switch { "steam" => Store.Steam, "epic" => Store.Epic, "amazon" => Store.Amazon, _ => null };
+                Store? store = key[..colon] switch { "steam" => Store.Steam, "epic" => Store.Epic, "gog" => Store.Gog, "amazon" => Store.Amazon, _ => null };
                 if (store == null) continue;
                 // Older TrailerSaver saves are HLS playlists that libmpv on Windows won't play; TrailerSaver joins them on first play.
                 if (entry.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)) continue;

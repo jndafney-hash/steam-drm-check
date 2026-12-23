@@ -45,6 +45,15 @@ public static class Checker
             }
         }
 
+        if (o.Stores.Contains(Store.Gog))
+        {
+            var libs = new List<string>(o.GogLibraries);
+            libs.AddRange(GogSource.DefaultLibraries());
+            var gog = GogSource.Installed(libs);
+            notes.Add(new Note(gog.Count > 0 ? $"GOG: {gog.Count} installed games" : "GOG: no installed games found."));
+            games.AddRange(gog);
+        }
+
         if (o.Stores.Contains(Store.Amazon))
         {
             var libs = new List<string>(o.AmazonLibraries);

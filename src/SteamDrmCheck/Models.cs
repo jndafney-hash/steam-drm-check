@@ -1,6 +1,6 @@
 namespace SteamDrmCheck;
 
-public enum Store { Steam, Epic, Amazon }
+public enum Store { Steam, Epic, Gog, Amazon }
 
 /// <summary>Ordered from "keep it" to "can't tell" (results are sorted by this).</summary>
 public enum Verdict
@@ -33,6 +33,7 @@ public static class Labels
     {
         Store.Steam => "Steam",
         Store.Epic => "Epic",
+        Store.Gog => "GOG",
         Store.Amazon => "Amazon",
         _ => s.ToString(),
     };
@@ -41,9 +42,9 @@ public static class Labels
     {
         SteamDrmCheck.Verdict.DrmFree => "DRM-free",
         SteamDrmCheck.Verdict.ProbablyDrmFree => "Probably DRM-free",
-        SteamDrmCheck.Verdict.MaybeNeedsLauncher => $"Maybe needs {StoreName(s)}",
-        SteamDrmCheck.Verdict.ProbablyNeedsLauncher => $"Probably needs {StoreName(s)}",
-        SteamDrmCheck.Verdict.NeedsLauncher => $"Needs {StoreName(s)}",
+        SteamDrmCheck.Verdict.MaybeNeedsLauncher => "Maybe needs platform",
+        SteamDrmCheck.Verdict.ProbablyNeedsLauncher => "Probably needs platform",
+        SteamDrmCheck.Verdict.NeedsLauncher => "Needs platform",
         SteamDrmCheck.Verdict.Locked => "Locked",
         _ => "Unknown",
     };

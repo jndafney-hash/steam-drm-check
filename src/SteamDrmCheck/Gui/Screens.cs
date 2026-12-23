@@ -30,7 +30,7 @@ public sealed class HomeScreen : Screen
 
     protected override Control Build()
     {
-        var stores = string.Join(", ", new[] { (State.Settings.Steam, "Steam"), (State.Settings.Epic, "Epic"), (State.Settings.Amazon, "Amazon") }
+        var stores = string.Join(", ", Enum.GetValues<Store>().Select(x => (State.Settings.Enabled(x), Labels.StoreName(x)))
             .Where(s => s.Item1).Select(s => s.Item2));
         var tiles = new StackPanel { Spacing = 14 };
 
@@ -56,6 +56,14 @@ public sealed class HomeScreen : Screen
             tiles.Children.Add(new Tile("Results", ResultsSubtitle(last),
                 () => Shell.Push(new ResultsScreen())) { Key = "results" });
 
+        if (State.Backup is { } job)
+            tiles.Children.Add(new Tile(job.Finished ? (job.Cancelled ? "Backup cancelled" : "Backup finished") : $"Backing up: game {Math.Min(job.Index + 1, job.Games.Count)} of {job.Games.Count}",
+                job.Finished ? $"{job.Done.Count} games copied to {job.Target}. Select to see." : "Select to watch.",
+                () => Shell.Push(new BackupProgressScreen())) { Key = "backupjob" });
+        else if (State.Last is { } l && l.Games.Any(SteamDrmCheck.Backup.CanBackUp))
+            tiles.Children.Add(new Tile("Back up games", $"Copy the games that run without their platform ({l.Games.Count(SteamDrmCheck.Backup.CanBackUp)}) to a drive or cloud folder.",
+                () => Shell.Push(new BackupScreen())) { Key = "backup" });
+
         tiles.Children.Add(new Tile("Settings", "Stores, offline mode, saved login, updates.", () => Shell.Push(new SettingsScreen())));
         tiles.Children.Add(new Tile("Quit", null, Quit) { Key = "quit" });
 
@@ -72,7 +80,7 @@ public sealed class HomeScreen : Screen
 
     void StartCheck()
     {
-        if (!State.Settings.Steam && !State.Settings.Epic && !State.Settings.Amazon)
+        if (!Enum.GetValues<Store>().Any(State.Settings.Enabled))
         {
             Shell.Push(new MessageScreen("No stores selected", "Turn on at least one store in Settings.", "OK", () => Shell.Pop()));
             return;
@@ -545,14 +553,15 @@ public sealed class ResultsScreen : Screen
     {
         ("All", _ => true),
         ("DRM-free", v => v is Verdict.DrmFree or Verdict.ProbablyDrmFree),
-        ("Needs launcher", v => v is Verdict.MaybeNeedsLauncher or Verdict.ProbablyNeedsLauncher or Verdict.NeedsLauncher or Verdict.Locked),
+        ("Needs platform", v => v is Verdict.MaybeNeedsLauncher or Verdict.ProbablyNeedsLauncher or Verdict.NeedsLauncher or Verdict.Locked),
         ("Unknown", v => v == Verdict.Unknown),
     };
 
     int _filter;
+    Store? _platform;
 
     protected override IEnumerable<(string, string)> Hints =>
-        new[] { ("A", "Details"), ("LB", "Filter"), ("RB", "Filter"), ("Y", "Check again"), ("B", "Home") };
+        new[] { ("A", "Details"), ("LB", "Filter"), ("RB", "Filter"), ("X", "Platform"), ("Y", "Check again"), ("B", "Home") };
 
     protected override string? DefaultFocusKey => FirstRowKey();
 
@@ -565,17 +574,29 @@ public sealed class ResultsScreen : Screen
     static string RowKey(GameEntry g) => $"game:{g.Store}:{g.Id}";
 
     IEnumerable<GameEntry> Visible() =>
-        (State.Last?.Games ?? new List<GameEntry>()).Where(g => Filters[_filter].match(g.Verdict));
+        OnPlatform().Where(g => Filters[_filter].match(g.Verdict));
+
+    IEnumerable<GameEntry> OnPlatform() =>
+        (State.Last?.Games ?? new List<GameEntry>()).Where(g => _platform == null || g.Store == _platform);
+
+    void NextPlatform()
+    {
+        var present = (State.Last?.Games ?? new()).Select(g => g.Store).Distinct().OrderBy(s => s).ToList();
+        var all = new List<Store?> { null };
+        all.AddRange(present.Select(s => (Store?)s));
+        _platform = all[(all.IndexOf(_platform) + 1) % all.Count];
+        SetFilter(_filter);
+    }
 
     protected override Control Build()
     {
         var last = State.Last!;
-        var games = last.Games;
+        var games = OnPlatform().ToList();
 
         var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 14) };
         head.Children.Add(Ui.Title("Your games"));
         int free = games.Count(g => Filters[1].match(g.Verdict)), needs = games.Count(g => Filters[2].match(g.Verdict));
-        head.Children.Add(Ui.Body($"{games.Count} games: {free} DRM-free or probably, {needs} need their launcher, {games.Count - free - needs} unknown.", Ui.Muted, 20));
+        head.Children.Add(Ui.Body($"{games.Count} games: {free} DRM-free or probably, {needs} need their platform, {games.Count - free - needs} unknown.", Ui.Muted, 20));
 
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4, 0, 0) };
         for (int i = 0; i < Filters.Length; i++)
@@ -587,8 +608,13 @@ public sealed class ResultsScreen : Screen
                 Key = "filter:" + i, IsSelected = i == _filter, Padding = new Thickness(18, 8),
             });
         }
-        tabs.Children.Add(new Tile("Check again", null, CheckAgain, 20) { Padding = new Thickness(18, 8), Margin = new Thickness(30, 0, 0, 0) });
         head.Children.Add(tabs);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 4, 0, 0) };
+        actions.Children.Add(new Tile(_platform is { } p ? "Platform: " + Labels.StoreName(p) : "Platform: all", null, NextPlatform, 20)
+            { Key = "platform", Padding = new Thickness(18, 8) });
+        actions.Children.Add(new Tile("Back up games", null, () => Shell.Push(new BackupScreen()), 20) { Key = "backup", Padding = new Thickness(18, 8) });
+        actions.Children.Add(new Tile("Check again", null, CheckAgain, 20) { Key = "again", Padding = new Thickness(18, 8) });
+        head.Children.Add(actions);
 
         var list = new StackPanel { Spacing = 8 };
         foreach (var n in last.Notes)
@@ -607,8 +633,8 @@ public sealed class ResultsScreen : Screen
 
     Tile Row(GameEntry g)
     {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("250,*,Auto"), ColumnSpacing = 18 };
-        grid.Children.Add(Ui.Chip(Labels.Verdict(g.Verdict, g.Store), Ui.VerdictBrush(g.Verdict), 236));
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("260,*,Auto,96"), ColumnSpacing = 18 };
+        grid.Children.Add(Ui.Chip(Labels.Verdict(g.Verdict, g.Store), Ui.VerdictBrush(g.Verdict), 250));
         var name = new TextBlock
         {
             Text = g.Name, FontSize = 22, Foreground = Ui.Text, TextTrimming = TextTrimming.CharacterEllipsis,
@@ -616,10 +642,16 @@ public sealed class ResultsScreen : Screen
         };
         Grid.SetColumn(name, 1);
         grid.Children.Add(name);
-        var where = Ui.Small(Labels.StoreName(g.Store) + (g.Installed ? "" : " \u00B7 not installed"));
-        where.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(where, 2);
-        grid.Children.Add(where);
+        if (!g.Installed)
+        {
+            var where = Ui.Small("not installed");
+            where.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(where, 2);
+            grid.Children.Add(where);
+        }
+        var tag = Ui.StoreTag(g.Store);
+        Grid.SetColumn(tag, 3);
+        grid.Children.Add(tag);
         return new Tile(grid, RowKey(g), () => Shell.Push(new DetailsScreen(g))) { Padding = new Thickness(12, 8) };
     }
 
@@ -640,6 +672,7 @@ public sealed class ResultsScreen : Screen
             case Cmd.PrevTab: SetFilter(_filter - 1); return true;
             case Cmd.NextTab: SetFilter(_filter + 1); return true;
             case Cmd.Y: CheckAgain(); return true;
+            case Cmd.X: NextPlatform(); return true;
             case Cmd.Back: Shell.Home(); return true;
             default: return false;
         }
@@ -666,7 +699,8 @@ public sealed class DetailsScreen : Screen
             Children =
             {
                 Ui.Chip(Labels.Verdict(g.Verdict, g.Store), Ui.VerdictBrush(g.Verdict)),
-                Ui.Body($"{store} \u00B7 {(g.Installed ? "installed" : "not installed")}", Ui.Muted, 20),
+                Ui.StoreTag(g.Store),
+                Ui.Body(g.Installed ? "installed" : "not installed", Ui.Muted, 20),
             },
         });
         s.Children.Add(Ui.Body(Advice(g, store)));
@@ -692,7 +726,7 @@ public sealed class DetailsScreen : Screen
     {
         Verdict.DrmFree => $"PCGamingWiki says this copy runs without {store}. You can back up the game's folder and play it without the launcher.",
         Verdict.ProbablyDrmFree => $"No sign of {store}'s DRM in the game's files. To be sure: close {store}, then start the game's .exe from its folder.",
-        Verdict.MaybeNeedsLauncher => "The game includes Epic Online Services. Many games only use it for online features. Test it: close the Epic launcher and start the game's .exe.",
+        Verdict.MaybeNeedsLauncher => $"The game includes {store}'s online services. Many games only use them for online features or achievements. Test it: close {store}, then start the game's .exe.",
         Verdict.ProbablyNeedsLauncher => $"The game uses {store}'s own library, so it most likely won't start without {store}. Some still do: test it with {store} closed.",
         Verdict.NeedsLauncher => $"Needs {store} or other DRM to run, according to PCGamingWiki or the Steam store.",
         Verdict.Locked => "The game's program is wrapped in Steam's DRM. It won't run without Steam.",
@@ -713,7 +747,7 @@ public sealed class SettingsScreen : Screen
         var t = SavedTrailers.Load();
         var what = t.Clips.Count == 0
             ? "No TrailerSaver trailers found on this PC."
-            : $"{t.Clips.Count} TrailerSaver trailers found (Steam {t.CountFor(Store.Steam)}, Epic {t.CountFor(Store.Epic)}, Amazon {t.CountFor(Store.Amazon)}).";
+            : $"{t.Clips.Count} TrailerSaver trailers found ({string.Join(", ", Enum.GetValues<Store>().Select(x => $"{Labels.StoreName(x)} {t.CountFor(x)}"))}).";
         return "Plays your saved TrailerSaver trailers behind the progress bar, matched to each game's store. Nothing is downloaded. " + what;
     }
 
@@ -725,6 +759,7 @@ public sealed class SettingsScreen : Screen
         s.Children.Add(Ui.Title("Settings"));
         s.Children.Add(new ToggleTile("Steam games", null, st.Steam, v => { st.Steam = v; Save(); }));
         s.Children.Add(new ToggleTile("Epic games", "Installed games only: Epic has no public list of owned games.", st.Epic, v => { st.Epic = v; Save(); }));
+        s.Children.Add(new ToggleTile("GOG games", "Installed games only (GOG Galaxy or GOG installers).", st.Gog, v => { st.Gog = v; Save(); }));
         s.Children.Add(new ToggleTile("Amazon games", "Installed games only: Amazon has no public list of owned games.", st.Amazon, v => { st.Amazon = v; Save(); }));
         s.Children.Add(new ToggleTile("Installed games only", "Skip Steam games you own but haven't installed.", st.InstalledOnly, v => { st.InstalledOnly = v; Save(); }));
         s.Children.Add(new ToggleTile("Offline", "No internet: only the files of installed games are checked.", st.Offline, v => { st.Offline = v; Save(); }));

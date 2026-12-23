@@ -30,6 +30,12 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   `Online` serialises wiki/store requests across checks (rate limits).
   On a check screen B = home (never stops it), Y = pause, Menu = side menu;
   cancelling only from the side menu, confirmation focused on "No".
+- **Stores**: Steam, Epic, GOG, Amazon (`Store` enum; add new ones in Sources,
+  FileChecker, Wiki.StorePattern, Settings, Options, Ui.StoreBrush). Verdict
+  labels are store-neutral ("Needs platform"); the platform is a coloured tag.
+- **Backups (`Backup`, `BackupJob`, `Gui/BackupScreens`)**: playable backups only
+  (`Backup.CanBackUp`), copied to `<target>\<Platform> Game Backups\<Game>`.
+  Read-only on game folders; skips unchanged files; `.part` then rename.
 - **Trailers while checking**: `SavedTrailers` reads TrailerSaver's saved trailers
   read-only (`%APPDATA%\com.trailersaver\TrailerSaver\offline_trailers\index.json`,
   keys `steam:<id>` / `epic:` / `amazon:`, skips `.m3u8` and the `flutter.hidden.v1`

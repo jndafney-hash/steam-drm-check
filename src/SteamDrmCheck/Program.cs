@@ -59,6 +59,7 @@ public static class Program
         o.SteamPath = Full(o.SteamPath);
         o.EpicManifests = Full(o.EpicManifests);
         o.AmazonLibraries = o.AmazonLibraries.Select(a => Full(a)!).ToList();
+        o.GogLibraries = o.GogLibraries.Select(a => Full(a)!).ToList();
         o.OutFile = Full(o.OutFile);
 
         var interactive = !Console.IsInputRedirected;

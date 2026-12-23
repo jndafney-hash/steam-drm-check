@@ -31,7 +31,7 @@ public class TrailerTests
     {
         using var t = new TempDir();
         var s = Fixture(t);
-        Assert.Equal(new[] { "steam:105600", "steam:440", "epic:abc", "amazon:xyz" }, s.Clips.Select(c => c.Key));
+        Assert.Equal(new[] { "steam:105600", "steam:440", "epic:abc", "gog:1", "amazon:xyz" }, s.Clips.Select(c => c.Key));
         Assert.Equal(2, s.CountFor(Store.Steam));
         Assert.EndsWith(Path.Combine("a1", "video.mp4"), s.Clips[0].Video);
         Assert.Equal("105600", s.Clips[0].GameId);

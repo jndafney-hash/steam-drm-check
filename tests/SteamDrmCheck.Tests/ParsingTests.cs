@@ -120,7 +120,7 @@ public class OptionsTests
     public void Parse_RejectsUnknown()
     {
         Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--bogus" }));
-        Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--stores", "gog" }));
+        Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--stores", "origin" }));
         Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--api-key" }));
     }
 }

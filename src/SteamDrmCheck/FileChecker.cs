@@ -9,6 +9,7 @@ public static class FileChecker
     static readonly Regex SkipExe = new(@"(_CommonRedist|[\\/]redist|redistributable|directx|vcredist|vc_redist|dxsetup|dotnet|physx|unins\d*\.exe|crash|EasyAntiCheat|BEService|BattlEye|setup|installer|prereq)", RegexOptions.IgnoreCase);
     static readonly Regex SteamApi = new(@"^steam_api(64)?\.dll$", RegexOptions.IgnoreCase);
     static readonly Regex EpicSdk = new(@"^EOSSDK-Win(32|64)-Shipping\.dll$", RegexOptions.IgnoreCase);
+    static readonly Regex GogSdk = new(@"^Galaxy(64)?\.dll$", RegexOptions.IgnoreCase);
     static readonly Regex AmazonSdk = new(@"^FuelSDK.*\.dll$", RegexOptions.IgnoreCase);
 
     public static (Verdict verdict, string evidence) Check(Store store, string folder)
@@ -58,6 +59,10 @@ public static class FileChecker
             case Store.Epic:
                 var eos = Found(EpicSdk);
                 if (eos != "") return (Verdict.MaybeNeedsLauncher, $"uses {eos} (Epic Online Services; some games use it to check ownership, many only for online features)");
+                break;
+            case Store.Gog:
+                var galaxy = Found(GogSdk);
+                if (galaxy != "") return (Verdict.MaybeNeedsLauncher, $"uses {galaxy} (GOG Galaxy SDK; almost always only achievements or online play)");
                 break;
             case Store.Amazon:
                 var fuel = Found(AmazonSdk);
