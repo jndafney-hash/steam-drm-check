@@ -12,8 +12,9 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // Double-click (no options) or --gui: the full-screen app. Any other option: console mode.
-        if (args.Length == 0 || args.Any(a => Options.Normalize(a) == "gui"))
+        // Full-screen app unless a real option is given. "--no-update" alone (how an
+        // older version restarts itself after updating) still means the full-screen app.
+        if (UseGui(args))
         {
             Quiet = true;
             return Gui.GuiApp.Run(noUpdate: args.Any(a => Options.Normalize(a) == "noupdate"));
@@ -21,6 +22,10 @@ public static class Program
         WinConsole.Ensure();
         return ConsoleMainAsync(args).GetAwaiter().GetResult();
     }
+
+    public static bool UseGui(string[] args) =>
+        args.Any(a => Options.Normalize(a) == "gui") ||
+        args.All(a => Options.Normalize(a) is "noupdate");
 
     public static HttpClient NewHttpClient()
     {

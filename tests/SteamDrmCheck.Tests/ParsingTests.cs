@@ -259,3 +259,16 @@ public class LoginTests
         Assert.Throws<ArgumentException>(() => Options.Parse(new[] { "--login", "password" }));
     }
 }
+
+public class ModeTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(true, "--no-update")]
+    [InlineData(true, "--gui", "--no-update")]
+    [InlineData(true, "--gui", "--offline")]
+    [InlineData(false, "--offline")]
+    [InlineData(false, "--offline", "--no-update")]
+    [InlineData(false, "--forget")]
+    public void UseGui(bool expected, params string[] args) => Assert.Equal(expected, Program.UseGui(args));
+}
