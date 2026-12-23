@@ -68,3 +68,27 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
   never updates. Pushing to `main` ships to users: test first.
 - `SteamDrmCheck.ps1` is only a hand-over for old script copies (they update from
   it on `main`); keep its `$ScriptVersion` line and parameters.
+
+## Calm Tasks Test Run (`.calm/testrun.json`)
+
+The owner tests each build in Calm Tasks' Test Run, which reads
+`.calm/testrun.json` on the default branch (changelog, test cases and
+their results per build). With every change that ships, add test cases
+for it (newest first) and keep older ones:
+
+```json
+{"rev": 3, "cases": [
+  {"id": "c-short-slug", "build": 12, "added": "2026-12-23",
+   "area": "Main screen", "priority": 1,
+   "title": "What changed, in a few words",
+   "why": "Why it matters to the owner",
+   "steps": ["Step the owner does", "Next step"],
+   "expect": "What they should see",
+   "idea": "<the ref the owner's idea came with, if any>"}
+]}
+```
+
+- `build` = the build number the change ships in (`BuildNumber` = the release workflow run number); the cases for a build are its changelog in Calm Tasks.
+- `priority` 1 (must check) to 3; ids stay unique and never change.
+- Plain American English, no secrets or personal data (the repo is
+  public). Commit it with the change it describes.
