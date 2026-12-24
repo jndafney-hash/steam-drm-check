@@ -2,11 +2,11 @@
   "app": "Steam DRM Check",
   "repository": "https://github.com/jndafney-hash/steam-drm-check",
   "download": "https://github.com/jndafney-hash/steam-drm-check/releases/download/latest/SteamDrmCheck.exe",
-  "latest": 10,
+  "latest": 11,
   "releases": [
     {
-      "build": null,
-      "date": null,
+      "build": 11,
+      "date": "2026-12-24",
       "title": "Public change list",
       "changes": [
         "The change list is now public: changelog.json (for apps) and CHANGELOG.md in the repository, and on each GitHub release."

@@ -1,47 +1,137 @@
-{"rev": 3, "cases": [
-  {"id": "c-public-changelog", "build": null, "added": "2026-12-24", "area": "GitHub", "priority": 2,
-   "title": "Change list is public on GitHub",
-   "why": "Calm Tasks and anyone else can see what each build changed.",
-   "steps": ["Open the repository's CHANGELOG.md on GitHub", "Open the latest release"],
-   "expect": "This build is at the top of CHANGELOG.md with its number and date, and the release shows the same notes."},
-  {"id": "c-official-logo", "build": 10, "added": "2026-12-23", "area": "Main screen", "priority": 3,
-   "title": "Padlock logo everywhere",
-   "why": "One official logo for the app.",
-   "steps": ["Look at the exe and the taskbar", "Open the app", "Open the GitHub page"],
-   "expect": "The orange-to-pink open padlock with a D-pad on all three."},
-  {"id": "c-backup-pick-copy", "build": 9, "added": "2026-12-23", "area": "Backups", "priority": 1,
-   "title": "Back up picked games to a drive",
-   "why": "Keep playable copies of DRM-free games.",
-   "steps": ["Home → Back up games", "Press A on two games", "Press X and choose a USB drive", "Press Menu to start", "Wait until it says Backup finished"],
-   "expect": "The drive has \"<Platform> Game Backups\\<Game>\" folders with the games and an About this backup note."},
-  {"id": "c-backup-filter-all", "build": 9, "added": "2026-12-23", "area": "Backups", "priority": 2,
-   "title": "Pick all games of one platform",
-   "why": "Bulk backups without picking one by one.",
-   "steps": ["Back up games", "Press RB until one platform shows", "Press Y"],
-   "expect": "Only that platform's games show, all ticked; the button shows the count and size."},
-  {"id": "c-backup-background", "build": 9, "added": "2026-12-23", "area": "Backups", "priority": 2,
-   "title": "Backup keeps going from home, cancel asks",
-   "why": "Pressing B mustn't lose a long copy.",
-   "steps": ["Start a backup", "Press B", "Open the Backing up tile", "Choose Cancel backup"],
-   "expect": "Copying continued at home; cancel asks first with No selected."},
-  {"id": "c-backup-again", "build": 9, "added": "2026-12-23", "area": "Backups", "priority": 3,
-   "title": "Backing up again is quick",
-   "why": "Only changed files are copied.",
-   "steps": ["Back up a game that's already backed up"],
-   "expect": "It finishes much faster than the first time; the row said backed up."},
-  {"id": "c-backup-plays", "build": 9, "added": "2026-12-23", "area": "Backups", "priority": 1,
-   "title": "A backup starts without its platform",
-   "why": "The point of a playable backup.",
-   "steps": ["Close Steam (or the game's platform)", "Open the game's backup folder", "Start the .exe the About note names"],
-   "expect": "The game starts."},
-  {"id": "c-platform-tags", "build": 9, "added": "2026-12-23", "area": "Results", "priority": 2,
-   "title": "Needs platform with coloured tags",
-   "why": "One wording for every store, platform shown by colour.",
-   "steps": ["Open Results", "Press X a few times"],
-   "expect": "Verdicts say Needs platform / Probably / Maybe; tags are Steam blue, Epic red, GOG purple, Amazon orange; X shows one platform at a time."},
-  {"id": "c-gog-check", "build": 9, "added": "2026-12-23", "area": "Checks", "priority": 1,
-   "title": "GOG games are checked",
-   "why": "GOG is a new platform.",
-   "steps": ["Check my games → GOG"],
-   "expect": "Installed GOG games appear with a purple GOG tag."}
-]}
+{
+  "rev": 3,
+  "cases": [
+    {
+      "id": "c-public-changelog",
+      "build": 11,
+      "added": "2026-12-24",
+      "area": "GitHub",
+      "priority": 2,
+      "title": "Change list is public on GitHub",
+      "why": "Calm Tasks and anyone else can see what each build changed.",
+      "steps": [
+        "Open the repository's CHANGELOG.md on GitHub",
+        "Open the latest release"
+      ],
+      "expect": "This build is at the top of CHANGELOG.md with its number and date, and the release shows the same notes."
+    },
+    {
+      "id": "c-official-logo",
+      "build": 10,
+      "added": "2026-12-23",
+      "area": "Main screen",
+      "priority": 3,
+      "title": "Padlock logo everywhere",
+      "why": "One official logo for the app.",
+      "steps": [
+        "Look at the exe and the taskbar",
+        "Open the app",
+        "Open the GitHub page"
+      ],
+      "expect": "The orange-to-pink open padlock with a D-pad on all three."
+    },
+    {
+      "id": "c-backup-pick-copy",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Backups",
+      "priority": 1,
+      "title": "Back up picked games to a drive",
+      "why": "Keep playable copies of DRM-free games.",
+      "steps": [
+        "Home → Back up games",
+        "Press A on two games",
+        "Press X and choose a USB drive",
+        "Press Menu to start",
+        "Wait until it says Backup finished"
+      ],
+      "expect": "The drive has \"<Platform> Game Backups\\<Game>\" folders with the games and an About this backup note."
+    },
+    {
+      "id": "c-backup-filter-all",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Backups",
+      "priority": 2,
+      "title": "Pick all games of one platform",
+      "why": "Bulk backups without picking one by one.",
+      "steps": [
+        "Back up games",
+        "Press RB until one platform shows",
+        "Press Y"
+      ],
+      "expect": "Only that platform's games show, all ticked; the button shows the count and size."
+    },
+    {
+      "id": "c-backup-background",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Backups",
+      "priority": 2,
+      "title": "Backup keeps going from home, cancel asks",
+      "why": "Pressing B mustn't lose a long copy.",
+      "steps": [
+        "Start a backup",
+        "Press B",
+        "Open the Backing up tile",
+        "Choose Cancel backup"
+      ],
+      "expect": "Copying continued at home; cancel asks first with No selected."
+    },
+    {
+      "id": "c-backup-again",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Backups",
+      "priority": 3,
+      "title": "Backing up again is quick",
+      "why": "Only changed files are copied.",
+      "steps": [
+        "Back up a game that's already backed up"
+      ],
+      "expect": "It finishes much faster than the first time; the row said backed up."
+    },
+    {
+      "id": "c-backup-plays",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Backups",
+      "priority": 1,
+      "title": "A backup starts without its platform",
+      "why": "The point of a playable backup.",
+      "steps": [
+        "Close Steam (or the game's platform)",
+        "Open the game's backup folder",
+        "Start the .exe the About note names"
+      ],
+      "expect": "The game starts."
+    },
+    {
+      "id": "c-platform-tags",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Results",
+      "priority": 2,
+      "title": "Needs platform with coloured tags",
+      "why": "One wording for every store, platform shown by colour.",
+      "steps": [
+        "Open Results",
+        "Press X a few times"
+      ],
+      "expect": "Verdicts say Needs platform / Probably / Maybe; tags are Steam blue, Epic red, GOG purple, Amazon orange; X shows one platform at a time."
+    },
+    {
+      "id": "c-gog-check",
+      "build": 9,
+      "added": "2026-12-23",
+      "area": "Checks",
+      "priority": 1,
+      "title": "GOG games are checked",
+      "why": "GOG is a new platform.",
+      "steps": [
+        "Check my games → GOG"
+      ],
+      "expect": "Installed GOG games appear with a purple GOG tag."
+    }
+  ]
+}
