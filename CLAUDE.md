@@ -70,6 +70,16 @@ dotnet publish src/SteamDrmCheck -c Release -r win-x64 -o publish   # works from
 - `SteamDrmCheck.ps1` is only a hand-over for old script copies (they update from
   it on `main`); keep its `$ScriptVersion` line and parameters.
 
+## Change list (public, every release)
+
+With every change that ships, add an entry at the top of `changelog.json`
+`releases` with `"build": null, "date": null`, a short title and plain-English
+`changes`, and add its Calm Tasks test cases (below) with `"build": null`.
+The release workflow (`.github/scripts/changelog.ps1`) fills in the build
+number and date, rewrites `CHANGELOG.md`, commits them back with `[skip ci]`
+and puts the notes on the GitHub release. Pull before editing. Apps read
+`https://raw.githubusercontent.com/jndafney-hash/steam-drm-check/main/changelog.json`.
+
 ## Calm Tasks Test Run (`.calm/testrun.json`)
 
 The owner tests each build in Calm Tasks' Test Run, which reads
@@ -89,7 +99,7 @@ for it (newest first) and keep older ones:
 ]}
 ```
 
-- `build` = the build number the change ships in (`BuildNumber` = the release workflow run number); the cases for a build are its changelog in Calm Tasks.
+- `build` = the build number the change ships in (`BuildNumber` = the release workflow run number); write `null` and CI fills it in. The cases for a build are its changelog in Calm Tasks.
 - `priority` 1 (must check) to 3; ids stay unique and never change.
 - Plain American English, no secrets or personal data (the repo is
   public). Commit it with the change it describes.

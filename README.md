@@ -8,6 +8,9 @@ know which games you can back up and keep playing without the store.
 
 It only reads files and never changes anything. It updates itself.
 
+What's new in each version: [CHANGELOG.md](CHANGELOG.md)
+(for apps: [changelog.json](https://raw.githubusercontent.com/jndafney-hash/steam-drm-check/main/changelog.json)).
+
 ## Download and run
 
 1. Download **[SteamDrmCheck.exe](https://github.com/jndafney-hash/steam-drm-check/releases/download/latest/SteamDrmCheck.exe)**
